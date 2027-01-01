@@ -115,7 +115,7 @@ def test_la_cle_ne_suit_pas_une_redirection(renvoi, monkeypatch):
     gestion._log_add = lambda *a: None
     gestion._do_gemini_scan({}, None, "")
     checker._check_tracker(reglages)
-    assert ici == ["Bearer abc"] * 2 and ailleurs == [None] * 2
+    assert ici == ["Bearer abc"] * 2 and ailleurs == [None]   # la page Status ne suit pas du tout
 
 
 # ── Description ──────────────────────────────────────────────────────────────

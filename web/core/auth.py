@@ -171,6 +171,13 @@ def etat_acces() -> str:
         return "libre"
     return "protege" if auth_enabled() else "a_creer"
 
+def premiere_ouverture() -> bool:
+    """Faux après une remise à zéro : elle laisse une empreinte vide dans le fichier."""
+    try:
+        return "auth_password_hash" not in lire_web_config_brut()
+    except ConfigIllisible:
+        return True
+
 def acces_ouvert() -> bool:
     etat = etat_acces()
     return etat == "libre" or (etat == "protege" and session_valide())

@@ -16,28 +16,48 @@
 </head>
 <body class="d-flex align-items-center justify-content-center min-vh-100">
 
-<div class="card shadow-lg" style="width:100%;max-width:380px">
-  <div class="card-body p-4">
-    <div class="text-center mb-4">
-      <i class="bi bi-shield-lock-fill text-primary fs-1"></i>
-      <h4 class="mt-2 mb-0 fw-bold">{{ nom }}</h4>
-      <small class="text-muted" data-i18n="auth.setup.title">Créez le mot de passe du dashboard</small>
+<div class="card shadow-lg border-success m-3" style="width:100%;max-width:620px">
+  <div class="card-header bg-success text-white d-flex align-items-center gap-3 p-4">
+    <i class="bi bi-key-fill display-5" aria-hidden="true"></i>
+    <div>
+      <div class="small">{{ nom }}</div>
+      {% if premiere %}
+      <h1 class="h3 mb-0 fw-bold" data-i18n="auth.setup.title">Bienvenue ! Première ouverture</h1>
+      {% else %}
+      <h1 class="h3 mb-0 fw-bold" data-i18n="auth.setup.reset_title">Choisissez un nouveau mot de passe</h1>
+      {% endif %}
     </div>
+  </div>
+  <div class="card-body p-4">
+    {% if premiere %}
+    <p class="mb-4" data-i18n="auth.setup.text">Aucun mot de passe n'existe encore : choisissez le vôtre. Il sera demandé à chaque connexion.</p>
+    {% else %}
+    <p class="mb-4" data-i18n="auth.setup.reset_text">L'ancien mot de passe a été effacé : choisissez le nouveau. Il sera demandé à chaque connexion.</p>
+    {% endif %}
 
     <div id="alert-box" class="alert alert-danger d-none mb-3 py-2" role="alert"></div>
 
-    <form id="setup-form" onsubmit="doSetup(event)">
+    <form id="setup-form" onsubmit="doSetup(event)" novalidate>
       <div class="mb-3">
-        <label class="form-label small fw-semibold" for="pwd-new" data-i18n="config.security.new_password">Nouveau mot de passe</label>
-        <input type="password" id="pwd-new" class="form-control" autocomplete="new-password"
-               minlength="{{ mdp_min }}" autofocus required>
-        <div class="form-text" data-i18n="auth.setup.hint">10 caractères minimum</div>
+        <label class="form-label fw-semibold" for="pwd-new" data-i18n="auth.password_label">Mot de passe</label>
+        <div class="input-group">
+          <input type="password" id="pwd-new" class="form-control" autocomplete="new-password"
+                 aria-describedby="regle-longueur" oninput="majRegles()" autofocus required>
+          <button type="button" class="btn btn-outline-secondary" id="btn-eye" onclick="togglePwd()"
+                  data-i18n-title="auth.setup.show" title="Afficher ou masquer le mot de passe">
+            <i class="bi bi-eye" id="eye-icon" aria-hidden="true"></i>
+          </button>
+        </div>
       </div>
       <div class="mb-3">
-        <label class="form-label small fw-semibold" for="pwd-confirm" data-i18n="config.security.confirm_password">Confirmer</label>
-        <input type="password" id="pwd-confirm" class="form-control" autocomplete="new-password" required>
+        <label class="form-label fw-semibold" for="pwd-confirm" data-i18n="auth.setup.confirm">Le même, une deuxième fois</label>
+        <input type="password" id="pwd-confirm" class="form-control" autocomplete="new-password" oninput="majRegles()" required>
       </div>
-      <button type="submit" class="btn btn-primary w-100" id="btn-setup" data-i18n="auth.setup.btn">Créer le mot de passe</button>
+      <ul class="list-unstyled mb-4" id="regles">
+        <li id="regle-longueur" class="text-muted"><i class="bi bi-circle me-2" aria-hidden="true"></i><span data-i18n="auth.setup.hint">10 caractères minimum</span></li>
+        <li id="regle-identiques" class="text-muted"><i class="bi bi-circle me-2" aria-hidden="true"></i><span data-i18n="auth.setup.same">Les deux mots de passe sont identiques</span></li>
+      </ul>
+      <button type="submit" class="btn btn-success btn-lg w-100" id="btn-setup" data-i18n="auth.setup.btn">Créer mon mot de passe et entrer</button>
     </form>
   </div>
 </div>
@@ -45,14 +65,41 @@
 <script src="/static/vendor/bootstrap-5.3.3/bootstrap.bundle.min.js"></script>
 <script src="/static/js/i18n.js"></script>
 <script>
+const MDP_MIN = {{ mdp_min }};
+const _neuf = document.getElementById("pwd-new");
+const _confirme = document.getElementById("pwd-confirm");
+
+function togglePwd() {
+  const montrer = _neuf.type === "password";
+  _neuf.type = _confirme.type = montrer ? "text" : "password";
+  document.getElementById("eye-icon").className = montrer ? "bi bi-eye-slash" : "bi bi-eye";
+}
+
+/** État des deux règles, affiché pendant la frappe. */
+function majRegles() {
+  document.getElementById("alert-box").classList.add("d-none");   // l'erreur d'avant ne vaut plus
+  const regles = {
+    longueur:   [..._neuf.value].length >= MDP_MIN,   // en caractères, comme le serveur
+    identiques: _neuf.value !== "" && _neuf.value === _confirme.value,
+  };
+  for (const [nom, ok] of Object.entries(regles)) {
+    const ligne = document.getElementById("regle-" + nom);
+    ligne.className = ok ? "text-success-emphasis fw-semibold" : "text-muted";
+    ligne.querySelector("i").className = "bi me-2 " + (ok ? "bi-check-circle-fill" : "bi-circle");
+  }
+  return regles;
+}
+majRegles();   // champs gardés par le navigateur après un rechargement
+
 async function doSetup(e) {
   e.preventDefault();
   const btn = document.getElementById("btn-setup");
   const box = document.getElementById("alert-box");
-  const password = document.getElementById("pwd-new").value;
+  const password = _neuf.value;
   const show = key => { box.textContent = t(key); box.classList.remove("d-none"); };
-  box.classList.add("d-none");
-  if (password !== document.getElementById("pwd-confirm").value) { show("config.security.error_mismatch"); return; }
+  const regles = majRegles();
+  if (!regles.longueur) { show("config.security.error_short"); _neuf.focus(); return; }
+  if (!regles.identiques) { show("config.security.error_mismatch"); _confirme.focus(); return; }
   btn.disabled = true;
   const resp = await fetch("/api/auth/setup", {
     method: "POST",

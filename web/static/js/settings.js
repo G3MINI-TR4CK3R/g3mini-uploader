@@ -97,6 +97,7 @@ async function loadSettings() {
   initWatcher();
   loadInventoryStatus();
   chargerNumerosTmdb();
+  montrerReglage(location.hash);   // seulement maintenant : les champs sont remplis
 }
 
 // ── Clés enregistrées : remplacer ou effacer, jamais relire ─────────────
@@ -406,7 +407,7 @@ async function saveSettings() {
     // Les valeurs tapées quittent la page
     if (json.secrets) _appliquerSecrets(json.secrets);
     _dessinerSecondCompte(json.second_compte);
-    if (json.second_compte?.incomplet) showToast(t("config.team.compte_incomplet"), "warning");
+    if (json.second_compte?.incomplet) showToast(t("config.team.compte_incomplet"), "warning", "second_compte");
     const refuses = json.refuses || [];
     const adresse = document.querySelector('[data-path="TRACKER_CONFIG.Gemini_URL"]');
     if (adresse && !refuses.includes(adresse.dataset.path)) {
@@ -638,6 +639,12 @@ const _RAISONS_ENVOI = {
   coupure_non_enregistree:   "config.envoi.raison.coupure_non_enregistree",
 };
 const _phraseEnvoi = code => t(_RAISONS_ENVOI[code] || "config.envoi.raison.autre");
+// Réglage à ouvrir pour lever la raison
+const _REGLAGES_ENVOI = {
+  auto_scan_eteint: "auto_scan", sans_dossier: "dossier", equipes_vides: "equipes",
+  doublons_coupes: "doublons", confirmation: "confirmation", second_compte_incomplet: "second_compte",
+  watcher_overlaps_source: "surveille", destination_inside_source: "destination",
+};
 // Raisons qu'un nouvel accord suffit à lever
 const _A_REDONNER = ["accord_absent", "accord_perime", "accord_suivies", "max_invalide"];
 
@@ -668,6 +675,8 @@ function _dessinerEnvoi() {
   const nonEnregistre = _nonEnregistre();
   const bloque = !e || !!e.manque || nonEnregistre;
 
+  const code = e && (e.actif ? e.raison : e.manque);
+  const reglage = nonEnregistre && !e?.actif ? "" : code ? _REGLAGES_ENVOI[code] : e?.actif && REGLAGE_DU_MOTIF[_arretSerie?.motif];
   let etat = "inconnu", couleur = "bg-secondary", raison = t("config.envoi.inconnu");
   if (e && !e.actif) {
     etat = "eteint";
@@ -690,6 +699,7 @@ function _dessinerEnvoi() {
   badge.className = `badge ${couleur}`;
   badge.textContent = t(`config.envoi.etat.${etat}`);
   document.getElementById("envoi-raison").textContent = raison;
+  document.getElementById("envoi-raison").insertAdjacentHTML("beforeend", lienReglage(reglage));
   document.getElementById("envoi-raison-zone").classList.toggle("d-none", !raison);
   bouton.classList.toggle("d-none", !(e?.actif && _A_REDONNER.includes(e.raison)));
   bouton.disabled = bloque || _envoiOccupe;
@@ -725,7 +735,7 @@ async function _demanderAccord() {
               : _nonEnregistre() ? t("config.envoi.enregistrer")
               : max === null ? _phraseEnvoi("max_invalide") : "";
   if (refus) {
-    showToast(refus, "warning");
+    showToast(refus, "warning", _REGLAGES_ENVOI[e?.manque]);
     _finAccord();
     return;
   }
@@ -937,7 +947,9 @@ async function startWatcher() {
     const d = await r.json();
     if (!d.ok) {
       const key = d.error ? `config.watcher.error.${d.error}` : "config.watcher.error.generic";
-      showToast(t(key), "danger");
+      const reglage = /^destination_/.test(d.error) ? "destination"
+                    : /^watcher_(?!error)/.test(d.error) ? "surveille" : "";
+      showToast(t(key), "danger", reglage);
       if (d.state) renderWatcherState(d.state);
       return;
     }
@@ -1080,7 +1092,8 @@ async function syncInventory(force = false) {
     });
     const d = await r.json();
     if (!r.ok) {
-      showToast(d.error || t("config.inventory.toast_error"), "danger");
+      if (d.reglage === "dossier") showToast(t("jobs.toast.no_source"), "warning", "dossier");
+      else showToast(d.error || t("config.inventory.toast_error"), "danger");
       return;
     }
     if (d.already_running) {
@@ -1171,13 +1184,13 @@ function _renderSettingsBookmarks(bookmarks) {
   container.innerHTML = bookmarks.map(b => `
     <div class="badge bg-body-secondary border text-body d-flex align-items-center gap-1 py-1 px-2 font-mono"
          style="max-width:300px;overflow:hidden;cursor:grab" title="${escHtml(b)}"
-         data-path="${escHtml(b)}">
+         data-dossier="${escHtml(b)}">
       <i class="bi bi-grip-vertical text-muted flex-shrink-0" style="cursor:grab" title="Réordonner"></i>
       <i class="bi bi-folder2-open text-info flex-shrink-0"></i>
       <span class="text-truncate" style="max-width:220px;cursor:pointer"
-            onclick="document.getElementById('src-source_folder').value=this.closest('[data-path]').dataset.path">${escHtml(b)}</span>
+            onclick="document.getElementById('src-source_folder').value=this.closest('[data-dossier]').dataset.dossier">${escHtml(b)}</span>
       <button class="btn btn-link btn-sm p-0 text-danger ms-1 flex-shrink-0"
-              onclick="_settingsRemoveBookmark(this.closest('[data-path]').dataset.path)" title="Supprimer">
+              onclick="_settingsRemoveBookmark(this.closest('[data-dossier]').dataset.dossier)" title="Supprimer">
         <i class="bi bi-x"></i>
       </button>
     </div>`).join("");
@@ -1191,8 +1204,8 @@ function _initBookmarksSortable(container) {
     animation: 150,
     ghostClass: "opacity-50",
     onEnd() {
-      const newOrder = [...container.querySelectorAll("[data-path]")]
-        .map(el => el.dataset.path);
+      const newOrder = [...container.querySelectorAll("[data-dossier]")]
+        .map(el => el.dataset.dossier);
       fetch("/api/settings", {
         method:  "POST",
         headers: { "Content-Type": "application/json" },
@@ -1204,7 +1217,7 @@ function _initBookmarksSortable(container) {
 
 async function _settingsAddBookmark() {
   const path = (document.getElementById("src-source_folder")?.value || "").trim();
-  if (!path) { showToast(t("jobs.toast.no_source"), "warning"); return; }
+  if (!path) { showToast(t("jobs.toast.no_source"), "warning", "dossier"); return; }
   const res  = await fetch("/api/settings/bookmarks", {
     method:  "POST",
     headers: { "Content-Type": "application/json" },

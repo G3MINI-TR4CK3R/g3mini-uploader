@@ -74,7 +74,8 @@ def _lancer_tache(travail, suivi: Suivi) -> str:
             erreur = str(exc) if isinstance(exc, _ErreurAnalyse) else type(exc).__name__
             if not isinstance(exc, _ErreurAnalyse):
                 _log.exception("analyse %s: unexpected error — %s", task_id, exc)
-            _finir_analyse(task_id, "error", error=erreur)
+            _finir_analyse(task_id, "error", error=erreur,
+                           reglage="dossier" if isinstance(exc, _ErreurAnalyse) else None)
             socketio.emit("scan_done", {"task_id": task_id, "error": erreur})
         finally:
             socketio.emit("scan_progress", {"phase": "done"})
@@ -84,7 +85,7 @@ def _lancer_tache(travail, suivi: Suivi) -> str:
 
 
 class _ErreurAnalyse(Exception):
-    """Message destiné à la page."""
+    """Message destiné à la page : le dossier source ne convient pas."""
 
 
 def _resultat(suivi: Suivi, fin: str) -> dict:
@@ -104,7 +105,7 @@ def api_scan():
     cfg = load_web_config()
     src = d.get("source_folder") or cfg.get("source_folder", "")
     if not src:
-        return jsonify({"error": "source_folder non défini"}), 400
+        return jsonify({"error": "source_folder non défini", "reglage": "dossier"}), 400
     include_history = bool(d.get("include_history", False))
     force_inventory = bool(d.get("force_inventory", False))
     recursive       = bool(d.get("recursive", cfg.get("recursive_scan", False)))
@@ -160,7 +161,7 @@ def api_scan_history():
     cfg = load_web_config()
     src = request.args.get("folder") or cfg.get("source_folder", "")
     if not src:
-        return jsonify({"error": "source_folder non défini"}), 400
+        return jsonify({"error": "source_folder non défini", "reglage": "dossier"}), 400
     items, err, _ = scan_source(src, tags_d_analyse(), cfg.get("rules", {}),
                                 include_history=True, recursive=bool(cfg.get("recursive_scan", False)))
     if err:
@@ -189,6 +190,8 @@ def api_scan_status(task_id):
         reponse["result"] = result
     elif task["status"] == "error":
         reponse["error"] = task["error"]
+        if task.get("reglage"):
+            reponse["reglage"] = task["reglage"]   # champ à ouvrir (reglages.js)
     return jsonify(reponse)
 
 

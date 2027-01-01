@@ -42,6 +42,7 @@ function renderCard(c) {
   const detail  = c.detail
     ? `<div class="text-muted small text-truncate mt-1" title="${esc(c.detail)}">${esc(c.detail)}</div>`
     : "";
+  const raison  = c.code ? `<div class="small mt-1">${esc(t(`status.tracker.${c.code}`))}</div>` : "";
   const client  = c.client
     ? `<span class="badge bg-body-secondary text-body-secondary border ms-1" style="font-size:.65rem">${esc(c.client)}</span>`
     : "";
@@ -53,13 +54,14 @@ function renderCard(c) {
       <div class="fs-2 ${color} pt-1 flex-shrink-0">
         <i class="bi ${icon}"></i>
       </div>
-      <div class="flex-grow-1 min-w-0">
+      <div class="flex-grow-1" style="min-width:0">
         <div class="fw-semibold mb-1">${esc(label)}${client}</div>
         <div class="d-flex align-items-center flex-wrap gap-1">
           ${_badge(c.status)}
           ${_msChip(c.ms)}
         </div>
-        ${detail}
+        ${raison}${detail}
+        ${c.status === "ok" ? "" : `<div class="mt-1">${lienReglage(c.reglage ?? REGLAGE_DU_SERVICE[c.id])}</div>`}
       </div>
     </div>
   </div>

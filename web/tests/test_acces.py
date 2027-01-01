@@ -447,6 +447,13 @@ def test_corps_json_qui_n_est_pas_un_objet(banc):
     """)
 
 
+def test_premiere_ouverture(banc):
+    _jouer(banc, """
+    page = app.test_client().get("/setup").get_data(as_text=True)
+    assert 'data-i18n="auth.setup.title"' in page and 'data-i18n="auth.setup.reset_title"' not in page
+    """)
+
+
 def _oubli(banc):
     """La commande du serveur, sur la copie : elle rend la main sans rien lancer."""
     return subprocess.run([sys.executable, str(banc / "start_web.py"), "--reset-password"], cwd=banc,
@@ -467,6 +474,8 @@ def test_mot_de_passe_oublie(banc):
     oublier_le_cache()   # en vrai : au bout de quelques secondes
     assert client.get("/api/settings").status_code == 401
     assert client.get("/").headers["Location"].endswith("/setup")
+    page = client.get("/setup").get_data(as_text=True)   # pas une première ouverture
+    assert 'data-i18n="auth.setup.reset_title"' in page and 'data-i18n="auth.setup.title"' not in page
     # Une connexion ouverte avant la remise à zéro ne commande plus rien
     import sockets
     recus = []

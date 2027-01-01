@@ -7,7 +7,7 @@ ENV PYTHONUNBUFFERED=1 \
     HOME=/tmp/unit3dup \
     U3D_WEB_HOST=0.0.0.0 \
     U3D_WEB_PORT=5000 \
-    U3D_VERSION="0.8.21"
+    U3D_VERSION="1.0.0"
 
 WORKDIR /app
 

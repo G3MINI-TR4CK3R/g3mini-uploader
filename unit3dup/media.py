@@ -9,6 +9,33 @@ from common import title
 
 from view import custom_console
 
+_VIDEOS = (".mkv", ".mp4", ".m4v", ".avi", ".mov", ".wmv", ".mpg", ".mpeg", ".ts", ".m2ts", ".vob", ".divx", ".webm",
+           ".flv", ".3gp", ".ogv", ".rm", ".rmvb", ".asf")
+# Programme d'un jeu : un seul suffit, ses scènes vidéo peuvent être plus grosses que lui
+_JEUX = (".exe", ".msi", ".dll", ".pkg", ".nsp", ".nsz", ".xci", ".apk", ".ipa", ".dmg", ".sh", ".x86", ".x86_64",
+         "eboot.bin")
+
+
+def est_une_video(chemin: str) -> bool:
+    """D'après ce qui est sur le disque ; faux si le chemin n'existe plus."""
+    if os.path.isfile(chemin):
+        return chemin.lower().endswith(_VIDEOS)
+    videos = autres = 0
+    for racine, dossiers, fichiers in os.walk(chemin):
+        if any(d.lower().endswith(".app") for d in dossiers) or any(f.lower().endswith(_JEUX) for f in fichiers):
+            return False
+        for fichier in fichiers:
+            try:
+                taille = os.path.getsize(os.path.join(racine, fichier))
+            except OSError:
+                continue
+            if fichier.lower().endswith(_VIDEOS):
+                videos += taille
+            else:
+                autres += taille
+    return videos > autres
+
+
 class Media:
     def __init__(self, folder: str, subfolder: str):
         self.folder: str = folder
@@ -19,6 +46,9 @@ class Media:
         else:
             # C'est un dossier complet, utiliser le nom du dossier
             self.title: str = os.path.basename(self.folder)
+
+        # Le dashboard le remplace pour lire le disque sans se figer
+        self.disque = lambda fonction, *args: fonction(*args)
 
         # // Media
         self._crew_list: list[str] | None = None
@@ -337,7 +367,8 @@ class Media:
             self._category = System.category_list.get(System.MOVIE)
 
         # If there's a crew or platform list -> game
-        if self.crew_list or self.platform_list:
+        # (« PC » ou « HIVE » dans le nom d'une vidéo n'en fait pas un jeu)
+        if (self.crew_list or self.platform_list) and not self.disque(est_une_video, self.torrent_path):
             self._category = System.category_list.get(System.GAME)
         return self._category
 

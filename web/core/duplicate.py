@@ -240,6 +240,7 @@ def _media_for_scan_path(path_str: str):
     else:
         media = Media(folder=str(p), subfolder="")
         media.display_name = p.name
+    media.disque = disque
     return media
 
 
@@ -315,6 +316,8 @@ def gemini_duplicate_check(path_str: str, tracker_name: str, *,
 
     Load()
     if not demande and not config_settings.user_preferences.DUPLICATE_ON:
+        if passer:   # coupée en pleine analyse : la ligne reste non vérifiée, rien n'est retenu
+            raise RechercheSuspendue()
         return False, None
 
     size_th = config_settings.user_preferences.SIZE_TH

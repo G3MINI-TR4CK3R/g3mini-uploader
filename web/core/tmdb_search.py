@@ -41,6 +41,12 @@ _en_title_cache: dict[tuple, str | None] = {}
 # Cache (tmdb_id, abs_ep) → (season_num, ep_in_season)
 _season_ep_cache: dict[tuple, tuple] = {}
 
+
+def oublier() -> None:
+    """Réglages changés : un échec dû à l'ancienne clé ne doit pas rester en mémoire."""
+    _en_title_cache.clear()
+    _season_ep_cache.clear()
+
 # Detect episode files by name (SxxExx pattern)
 _EPISODE_NAME_RE = re.compile(r'\bS\d{1,2}E\d{1,4}\b', re.IGNORECASE)
 

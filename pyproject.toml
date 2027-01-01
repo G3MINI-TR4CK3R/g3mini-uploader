@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 dynamic = ["dependencies"]
 name = "Unit3Dup"
-version = "0.8.21"
+version = "1.0.0"
 description = "G3MINI Uploader : envoi automatique vers un tracker UNIT3D, depuis un dashboard web"
 readme = "README.md"
 requires-python = ">=3.10"

@@ -9,6 +9,7 @@ from core.conf import (
     _JSON_TO_UPPER,
 )
 from core import numeros
+from core import premiers_reglages
 from core import secrets_config as secrets
 from core import webhook
 
@@ -37,6 +38,11 @@ def api_get_settings():
         "second_compte": secrets.second_compte(etats),
         "valid_tags": load_valid_tags(),
     })
+
+
+@bp.route("/api/premiers-reglages")
+def api_premiers_reglages():
+    return jsonify({"etapes": premiers_reglages.etapes()})
 
 
 @bp.route("/api/settings", methods=["POST"])
@@ -176,7 +182,17 @@ def _enregistrer_unit3dbot(incoming: dict, effacer: list = (), *, importe: bool 
     merged = secrets.effacer(fusionner_unit3dbot(existing, incoming), effacer)
     _invalidate_if_tracker_changed(existing, merged)
     save_unit3dbot(merged)
+    _oublier_les_anciens_reglages()
     return refusees
+
+
+def _oublier_les_anciens_reglages() -> None:
+    """Ce qui a été lu avec les anciennes clés ne doit plus s'afficher."""
+    from core import checker, duplicate, tmdb_search, torrent
+    checker.oublier()
+    duplicate.vider_memoire()
+    torrent.oublier()
+    tmdb_search.oublier()
 
 
 def _invalidate_if_tracker_changed(old_unit3dbot: dict, new_unit3dbot: dict) -> None:

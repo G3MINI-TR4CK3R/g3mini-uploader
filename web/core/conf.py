@@ -331,14 +331,54 @@ def fusionner_unit3dbot(actuelle: dict, entrante: dict) -> dict:
     return fusion
 
 
+_enregistrements = 0   # de la configuration de la CLI, depuis le démarrage
+_cli_a_jour = 0        # le dernier que les modules de la CLI ont reçu
+_cli_verrou = threading.Lock()
+
+
 def charger_cli() -> None:
     """À appeler avant tout import de la CLI : une configuration refusée la fait
-    sortir par ``SystemExit``, qui traverse les ``except Exception``."""
+    sortir par ``SystemExit``, qui traverse les ``except Exception``.
+
+    Après un enregistrement (``save_unit3dbot``), les modules déjà chargés reçoivent
+    les nouvelles valeurs : rien à redémarrer.
+    """
+    global _cli_a_jour
     try:
         from common.settings import Load
         Load()
+        with _cli_verrou:
+            numero = _enregistrements   # avant la lecture : un enregistrement pendant sera reporté ensuite
+            if numero != _cli_a_jour:
+                _reporter_dans_la_cli(Load.load_config())
+                _cli_a_jour = numero
     except SystemExit:
         raise RuntimeError("configuration invalide, à corriger dans Paramètres") from None
+
+
+def _recopier(neuve, ancienne) -> None:
+    for champ in type(neuve).model_fields:
+        setattr(ancienne, champ, getattr(neuve, champ))
+
+
+def _reporter_dans_la_cli(neuve) -> None:
+    """Change sur place les réglages que les modules de la CLI ont lus à leur import.
+
+    Sur place : ils en gardent chacun une référence. Un module pas encore chargé
+    lira lui-même le fichier.
+    """
+    for nom in ("common", "unit3dup"):
+        ancienne = getattr(sys.modules.get(nom), "config_settings", None)
+        if ancienne is None:
+            continue
+        for section in type(neuve).model_fields:
+            _recopier(getattr(neuve, section), getattr(ancienne, section))
+    tmdb = getattr(sys.modules.get("common.external_services.theMovieDB"), "config", None)
+    if tmdb is not None:
+        _recopier(neuve.tracker_config, tmdb)
+    trackers = sys.modules.get("common.trackers.data")
+    if hasattr(trackers, "trackers_api_data"):
+        trackers.trackers_api_data["GEMINI"].update(trackers.donnees_gemini(neuve.tracker_config))
 
 
 def _stringify_unit3dbot_bools(obj):
@@ -359,15 +399,14 @@ def load_unit3dbot() -> dict:
 
 
 def save_unit3dbot(data: dict):
+    global _enregistrements
     CONFIG_ROOT.mkdir(parents=True, exist_ok=True)
     # Toujours un fichier complet : un champ vidé reprend sa valeur par défaut
     normalized = _module_cli("defauts").completer({_UPPER_TO_JSON.get(k, k): v for k, v in data.items()})
     normalized = _stringify_unit3dbot_bools(normalized)
     _atomic_write_json(UNIT3DBOT_JSON, normalized, ensure_ascii=False)
-    # Reset the CLI Load() singleton so the next scan picks up the new config.
-    # Load() uses __new__ and caches config_settings at first call — without this
-    # reset, changes made via the web UI (DUPLICATE_ON, SIZE_TH, …) would be
-    # ignored until the process restarts.
+    _enregistrements += 1
+    # Le prochain charger_cli() relit le fichier et reporte les nouvelles valeurs
     # Sans import : si la CLI n'est pas encore chargée, il n'y a rien à remettre à zéro.
     # ``getattr`` : le module peut n'être qu'à moitié importé (autre fil)
     load = getattr(sys.modules.get("common.settings"), "Load", None)

@@ -60,7 +60,7 @@ def test_une_seule_connexion():
 def test_echec_vide_le_tableau_et_reste_affiche():
     source = _js("dashboard-scan.js")
     echec = _fonction(source, "_echecScan")
-    for attendu in ("scanItems = []", "clearScanCache(", "_afficherEchec(message)"):
+    for attendu in ("scanItems = []", "clearScanCache(", "_afficherEchec(message, reglage)"):
         assert attendu in echec
     analyse, suivi = _fonction(source, "_doScan"), _fonction(source, "_suivreAnalyse")
     assert "_echecScan(" in analyse and "_echecScan(" in suivi

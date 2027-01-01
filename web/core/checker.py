@@ -8,16 +8,24 @@ import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from core.conf import (
-    UNIT3DBOT_JSON, VENV_BIN,
+    UNIT3DBOT_JSON, VENV_BIN, completer_unit3dbot,
     load_unit3dbot, load_web_config, masquer,
 )
 
 # 30-second result cache — protected by a lock to prevent double-fetch under concurrent requests
-_STATUS_CACHE: dict = {"ts": 0.0, "result": None}
+_STATUS_CACHE: dict = {"ts": 0.0, "result": None, "tour": 0}
 _STATUS_TTL   = 30.0
+_tour = 0   # avance à chaque enregistrement des réglages
 _STATUS_LOCK  = threading.Lock()
+
+
+def oublier() -> None:
+    """Réglages changés : tout revérifier à la prochaine lecture."""
+    global _tour
+    _tour += 1
 
 
 def _ms(t0: float) -> int:
@@ -108,35 +116,61 @@ def _check_torrent(u3d: dict) -> dict:
                 "status": "error", "detail": masquer(exc)[:120], "ms": _ms(t0)}
 
 
+class _SansRedirection(urllib.request.HTTPRedirectHandler):
+    """Une clé refusée renvoie parfois à la page de connexion ; et la clé ne suit jamais."""
+
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def _demander_au_tracker(url: str, cle: str) -> tuple[int, str, bytes]:
+    """(code HTTP, adresse de renvoi, début de la réponse). Une seule requête, la plus légère."""
+    # La clé va dans l'en-tête, jamais dans l'adresse (journaux du serveur)
+    req = urllib.request.Request(f"{url}/api/torrents/filter?perPage=1", headers={
+        "Accept": "application/json", "User-Agent": "G3MINI-Status/1.0", "Authorization": f"Bearer {cle}"})
+    try:
+        with urllib.request.build_opener(_SansRedirection).open(req, timeout=8) as r:
+            return r.status, "", r.read(200)
+    except urllib.error.HTTPError as exc:
+        with exc:
+            return exc.code, exc.headers.get("Location") or "", b""
+
+
 def _check_tracker(tr_cfg: dict) -> dict:
+    """Rouge seulement si le tracker refuse la clé ; orange si rien n'a pu être vérifié.
+
+    ``code`` : texte de la page (``status.tracker.<code>``) ; ``reglage`` : champ à ouvrir.
+    """
     t0  = time.time()
     url = (tr_cfg.get("Gemini_URL") or "").rstrip("/")
-    key = tr_cfg.get("Gemini_APIKEY") or ""
+    cle = str(tr_cfg.get("Gemini_APIKEY") or "").strip()
+
+    def rendre(status, code="", reglage="", detail=""):
+        return {"id": "tracker", "status": status, "code": code, "reglage": reglage,
+                "detail": detail, "ms": _ms(t0)}
+
     if not url:
-        return {"id": "tracker", "status": "warn", "detail": "", "ms": None}
-    # Probe the smallest possible endpoint — api_token goes in the Authorization
-    # header, never in the URL query string (would appear in server logs).
-    endpoint = f"{url}/api/torrents?page[number]=1&page[size]=1"
-    headers  = {"Accept": "application/json", "User-Agent": "G3MINI-Status/1.0"}
+        return {**rendre("warn", "adresse_absente", "adresse"), "ms": None}
+    if cle.lower() in ("", "no_key"):
+        return {**rendre("warn", "cle_absente", "cle"), "ms": None}
+    if not all("!" <= c <= "~" for c in cle):   # accent, espace, retour à la ligne : rien ne peut partir
+        return {**rendre("error", "cle_mal_copiee", "cle_refusee"), "ms": None}
     try:
-        req = urllib.request.Request(endpoint, headers=headers)
-        if key:
-            # urllib recopie les en-têtes ordinaires vers l'adresse d'une redirection, même ailleurs
-            req.add_unredirected_header("Authorization", f"Bearer {key}")
-        with urllib.request.urlopen(req, timeout=8) as r:
-            ok = r.status < 500
-        return {"id": "tracker", "status": "ok" if ok else "error",
-                "detail": masquer(url), "ms": _ms(t0)}
-    except urllib.error.HTTPError as exc:
-        if exc.code < 500:
-            return {"id": "tracker", "status": "ok",
-                    "detail": f"{masquer(url)} (HTTP {exc.code})", "ms": _ms(t0)}
-        return {"id": "tracker", "status": "error",
-                "detail": f"HTTP {exc.code}", "ms": _ms(t0)}
+        code, renvoi, debut = _demander_au_tracker(url, cle)
     except Exception as exc:
         # Avec « utilisateur:motdepasse@ », le texte de l'erreur peut citer le mot de passe
         detail = type(exc).__name__ if "@" in url else masquer(exc)[:120]
-        return {"id": "tracker", "status": "error", "detail": detail, "ms": _ms(t0)}
+        return rendre("warn", "injoignable", "adresse", detail)
+    if code == 401 or (300 <= code < 400 and urlsplit(renvoi).path.rstrip("/").endswith("/login")):
+        return rendre("error", "cle_refusee", "cle_refusee")
+    if code == 200 and debut.lstrip().startswith(b"{"):
+        return rendre("ok", detail=masquer(url))
+    if code == 429:
+        return rendre("warn", "limite")
+    if code >= 500:
+        return rendre("warn", "panne", detail=f"HTTP {code}")
+    # Renvoi ailleurs, page web, adresse inconnue, accès bloqué : on ne sait rien de la clé
+    return rendre("warn", "inattendu", "adresse", f"HTTP {code}")
 
 
 def _check_tmdb(tr_cfg: dict) -> dict:
@@ -177,7 +211,8 @@ def get_status_checks(*, force: bool = False) -> list[dict]:
     """
     with _STATUS_LOCK:
         now = time.time()
-        if not force and _STATUS_CACHE["result"] and (now - _STATUS_CACHE["ts"]) < _STATUS_TTL:
+        tour = _tour   # avant de lire les réglages : un enregistrement pendant les contrôles les périme
+        if not force and _STATUS_CACHE["result"] and _STATUS_CACHE.get("tour") == tour and (now - _STATUS_CACHE["ts"]) < _STATUS_TTL:
             return _STATUS_CACHE["result"]
 
         u3d     = load_unit3dbot()
@@ -189,7 +224,8 @@ def get_status_checks(*, force: bool = False) -> list[dict]:
             _check_binary,
             _check_config,
             lambda: _check_torrent(u3d),
-            lambda: _check_tracker(tr_cfg),
+            # Sans fichier, l'adresse du tracker est déjà remplie, comme sur la page Config
+            lambda: _check_tracker(completer_unit3dbot(u3d)["TRACKER_CONFIG"]),
             lambda: _check_tmdb(tr_cfg),
         ]
 
@@ -206,4 +242,5 @@ def get_status_checks(*, force: bool = False) -> list[dict]:
         checks.sort(key=lambda c: _ORDER.index(c["id"]) if c["id"] in _ORDER else 99)
         _STATUS_CACHE["ts"]     = now
         _STATUS_CACHE["result"] = checks
+        _STATUS_CACHE["tour"]   = tour
         return checks

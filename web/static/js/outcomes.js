@@ -96,7 +96,7 @@ function _motifHtml(r) {
   let html = "";
   if (MOTIFS.includes(r.motif)) {
     html += `<div class="fw-semibold text-break">${_outcomeEsc(t(`outcome.motif.${r.motif}`))}</div>`
-      + `<div class="text-break">${_outcomeEsc(t(`outcome.faire.${r.motif}`))}</div>`;
+      + `<div class="text-break">${_outcomeEsc(t(`outcome.faire.${r.motif}`))}${lienReglage(REGLAGE_DU_MOTIF[r.motif])}</div>`;
   }
   return html + (r.existants || []).map(e => {
     const nom = /^https?:\/\//i.test(e.url || "")

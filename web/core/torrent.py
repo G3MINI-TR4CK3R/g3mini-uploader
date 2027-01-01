@@ -10,7 +10,8 @@ from core.conf import _module_cli, load_unit3dbot, _human, masquer
 _log = logging.getLogger("core.torrent")
 
 # 15-second in-process cache — avoids a qBit round-trip on every /api/history page load
-_QBIT_CACHE: dict = {"ts": 0.0, "data": None, "err": None}
+_QBIT_CACHE: dict = {"ts": 0.0, "data": None, "err": None, "tour": 0}
+_qbit_tour = 0   # avance à chaque enregistrement des réglages
 _QBIT_TTL   = 15.0
 _QBIT_LOCK  = threading.Lock()
 
@@ -42,14 +43,23 @@ def get_qbit_torrents(*, force: bool = False) -> tuple[list, str | None]:
     """
     with _QBIT_LOCK:
         now = time.time()
-        if not force and _QBIT_CACHE["data"] is not None and (now - _QBIT_CACHE["ts"]) < _QBIT_TTL:
+        tour = _qbit_tour
+        if not force and _QBIT_CACHE["data"] is not None and _QBIT_CACHE["tour"] == tour and (now - _QBIT_CACHE["ts"]) < _QBIT_TTL:
             return _QBIT_CACHE["data"], _QBIT_CACHE["err"]
 
         result, err = _fetch_qbit_torrents()
         _QBIT_CACHE["data"] = result
         _QBIT_CACHE["err"]  = err
         _QBIT_CACHE["ts"]   = now
+        _QBIT_CACHE["tour"] = tour
         return result, err
+
+
+def oublier() -> None:
+    """Réglages changés : relire le client torrent."""
+    global _qbit_tour
+    _qbit_tour += 1
+    invalider_etats_gemini()
 
 
 # ── Gemini : état dans le client, par numéro de torrent ───────────────────────

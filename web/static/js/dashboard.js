@@ -128,7 +128,7 @@ socket.on("job_output", ({ id, text }) => {
   writeTerminal(id, text);
 });
 
-socket.on("job_status", ({ id, status, ended_at, outcome, detail, releases, verifications, verification }) => {
+socket.on("job_status", ({ id, status, ended_at, outcome, detail, releases, verifications, verification, champ }) => {
   // Vérification plus tardive d'un envoi : durée et alertes d'erreur déjà traitées
   const revu = verification && activeJobs[id]?.status === status;
   // K: record duration when a job finishes successfully (for ETA estimation)
@@ -136,7 +136,7 @@ socket.on("job_status", ({ id, status, ended_at, outcome, detail, releases, veri
     const dur = (new Date(ended_at) - new Date(activeJobs[id].started_at)) / 1000;
     if (typeof _recordJobDuration === "function") _recordJobDuration(dur);
   }
-  if (activeJobs[id]) Object.assign(activeJobs[id], { status, ended_at, outcome, detail, releases, verifications });
+  if (activeJobs[id]) Object.assign(activeJobs[id], { status, ended_at, outcome, detail, releases, verifications, champ });
   if (status === "pending" || status === "running") startJobsLiveSync();
   if (["done", "error", "cancelled"].includes(status) && !_hasActiveJobs()) stopJobsLiveSync();
   if (status === "running") _resetTmdbPromptState(id);
@@ -220,6 +220,7 @@ function _recevoirArret(arret) {
     t(`outcome.faire.${arret.motif}`),
     t(arret.bloque ? "jobs.auto.reprise_bloque" : "jobs.auto.reprise_cycle"),
   ].join(" ");
+  zone.insertAdjacentHTML("beforeend", lienReglage(REGLAGE_DU_MOTIF[arret.motif]));
 }
 
 socket.on("auto_scan_arret", _recevoirArret);
@@ -357,7 +358,7 @@ document.addEventListener("DOMContentLoaded", () => {
       const r   = await fetch("/api/settings");
       const cfg = await r.json();
       const src = cfg?.web?.source_folder || "";
-      if (!src) return;
+      if (!src) { _renderBookmarks([], ""); return; }
 
       // Load bookmarks into UI
       _renderBookmarks(cfg?.web?.source_folder_bookmarks || [], src);
@@ -415,7 +416,9 @@ function _renderBookmarks(bookmarks, currentFolder) {
   if (!menu) return;
 
   if (lbl) {
-    lbl.textContent = currentFolder || t("jobs.no_source_folder");
+    lbl.style.maxWidth = currentFolder ? "320px" : "none";   // le lien ne doit pas être coupé
+    if (currentFolder) lbl.textContent = currentFolder;
+    else lbl.innerHTML = `<span data-i18n="jobs.no_source_folder">${t("jobs.no_source_folder")}</span>${lienReglage("dossier")}`;
     lbl.title       = currentFolder || "";
   }
 
@@ -514,7 +517,7 @@ async function _addCurrentFolderBookmark() {
   const r   = await fetch("/api/settings");
   const cfg = await r.json();
   const src = cfg?.web?.source_folder || "";
-  if (!src) { showToast(t("jobs.toast.no_source"), "warning"); return; }
+  if (!src) { showToast(t("jobs.toast.no_source"), "warning", "dossier"); return; }
   const res  = await fetch("/api/settings/bookmarks", {
     method:  "POST",
     headers: { "Content-Type": "application/json" },

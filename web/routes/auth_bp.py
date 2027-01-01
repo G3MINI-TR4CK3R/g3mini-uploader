@@ -3,7 +3,7 @@ from core.auth import (
     verify_password, hash_password,
     is_locked_out, record_failure, clear_failures, _SERVER_EPOCH,
     invalidate_auth_cache, etat_acces, session_valide, creer_mot_de_passe, MDP_MIN,
-    marque, marque_actuelle,
+    marque, marque_actuelle, premiere_ouverture,
 )
 from core.conf import load_web_config, save_mot_de_passe
 
@@ -66,7 +66,7 @@ def api_logout():
 def setup_page():
     if etat_acces() != "a_creer":
         return redirect(url_for("pages.page_jobs"))
-    return render_template("setup.html", mdp_min=MDP_MIN)
+    return render_template("setup.html", mdp_min=MDP_MIN, premiere=premiere_ouverture())
 
 
 @bp.route("/api/auth/setup", methods=["POST"])

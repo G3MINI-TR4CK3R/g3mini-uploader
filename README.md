@@ -124,12 +124,9 @@ Sans clé d'hébergement d'images, active **Ignorer screenshots** dans **Préfé
 
 **6. Config › Teams suivies** : les autres équipes que tu envoies d'habitude. À l'analyse, leurs releases sont cochées d'avance, comme les tiennes. Liste vide : tout est coché.
 
-**7. Clique sur « Sauvegarder tout »**, puis redémarre pour que tout soit pris en compte :
+**7. Clique sur « Sauvegarder tout »** : c'est pris en compte tout de suite, sans redémarrer. Un envoi déjà lancé garde les anciens réglages. Si le dossier surveillé tourne, arrête-le et relance-le.
 
-- avec Docker : `docker compose restart unit3dup-web` ;
-- sans Docker : arrête avec Ctrl+C et relance.
-
-**8. Ouvre la page Status** : dossier source, tracker, client torrent et TMDB doivent être au vert. Pour le tracker, le vert dit seulement que le site répond, pas que ta clé est bonne.
+**8. Ouvre la page Status** : dossier source, tracker, client torrent et TMDB doivent être au vert. Pour le tracker, le vert dit que ta clé API est acceptée ; le rouge, qu'elle est refusée ; l'orange, qu'elle n'a pas pu être vérifiée.
 
 ### Les chemins et Docker
 

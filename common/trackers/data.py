@@ -7,16 +7,18 @@ import requests
 from common import config_settings
 
 
-trackers_api_data = {
-    'GEMINI':
-        {
-            "url": config_settings.tracker_config.Gemini_URL,
-            "api_key": config_settings.tracker_config.Gemini_APIKEY,
-            "pass_key": config_settings.tracker_config.Gemini_PID,
-            "announce": f"{config_settings.tracker_config.Gemini_URL}/announce/{config_settings.tracker_config.Gemini_PID}",
-            "source": "Gemini",
-        }
-}
+def donnees_gemini(reglages) -> dict:
+    """Adresse et clés du compte principal, d'après la section ``tracker_config``."""
+    return {
+        "url": reglages.Gemini_URL,
+        "api_key": reglages.Gemini_APIKEY,
+        "pass_key": reglages.Gemini_PID,
+        "announce": f"{reglages.Gemini_URL}/announce/{reglages.Gemini_PID}",
+        "source": "Gemini",
+    }
+
+
+trackers_api_data = {'GEMINI': donnees_gemini(config_settings.tracker_config)}
 
 
 _VIDEO_EXTS = {

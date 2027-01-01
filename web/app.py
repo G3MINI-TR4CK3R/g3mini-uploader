@@ -216,10 +216,10 @@ def create_app() -> "Flask":
     @app.context_processor
     def _auth_ctx():
         from core.auth import etat_acces, session_valide
-        from core.nom import NOM
+        from core.nom import NOM, VERSION
         etat = etat_acces()
         return {"show_logout_btn": etat == "protege" and session_valide(),
-                "auth_disabled": etat == "libre", "nom": NOM}
+                "auth_disabled": etat == "libre", "nom": NOM, "version": VERSION}
 
     # ── Security headers (#18 CSP) ────────────────────────────────────────────
     @app.after_request

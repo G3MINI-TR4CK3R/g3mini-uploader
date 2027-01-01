@@ -135,6 +135,12 @@ class TestApplyDuplicateChecksGuards:
             assert not rate_limited
             assert unchecked == []
 
+    @pytest.fixture(autouse=True)
+    def _rien_a_reporter(self, monkeypatch):
+        """Un autre test a pu enregistrer des réglages : la fausse CLI ne sait pas les recevoir."""
+        from core import conf
+        monkeypatch.setattr(conf, "_cli_a_jour", conf._enregistrements)
+
     def _make_sys_modules_patch(self, mock_prefs):
         """Build a sys.modules patch that provides common.settings.Load and
         unit3dup.config_settings for apply_duplicate_checks' local imports."""

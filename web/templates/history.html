@@ -386,7 +386,7 @@ async function recheckItem(path, btn) {
     } else if (result.status === "ok") {
       showToast(t("history.toast.recheck_ok"), "success");
     } else {
-      showToast(t("history.recheck." + (result.detail || "autre")), "danger");
+      showToast(t("history.recheck." + (result.detail || "autre")), "danger", { cle: "cle_refusee", injoignable: "adresse" }[result.detail]);
     }
   } catch {
     showToast(t("history.toast.recheck_error"), "danger");

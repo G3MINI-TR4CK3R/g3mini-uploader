@@ -120,6 +120,9 @@
   #sankey-chart { height: 300px !important; }
 }
 
+/* ── Champ visé par un lien « réglage manquant » (reglages.js) ───────────── */
+.reglage-vise { outline: 3px solid var(--bs-warning); outline-offset: 4px; border-radius: .375rem; }
+
 /* ── Misc ────────────────────────────────────────────────────────────────── */
 .btn-xs { padding: .1rem .3rem; font-size: .7rem; }
 .text-nowrap { white-space: nowrap; }

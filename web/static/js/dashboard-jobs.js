@@ -246,7 +246,8 @@ function _applyOutcome(card, status) {
     return;
   }
   let html = outcomeDetailHtml(outcome, job.detail, job.releases)
-    + verificationsHtml(job.verifications);
+    + verificationsHtml(job.verifications)
+    + (job.champ ? `<div>${t("outcome.reglage_refuse", escHtml(job.champ))}${lienChamp(job.champ)}</div>` : "");
   // « Annulé », ou « Erreur » alors que la release est en seed : les deux se lisent
   if (status === "cancelled" || (status === "error" && outcome === "en_seed")) {
     html = `<div>${outcomeBadgeHtml(outcome)}</div>${html}`;

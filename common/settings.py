@@ -17,7 +17,6 @@ from common import trackers
 from common.defauts import champs_completes, completer, contenu_par_defaut
 
 config_file = "Unit3Dbot.json"
-version = "0.8.21"
 
 def get_config_root() -> Path:
     """Allow container/runtime overrides while preserving historical defaults."""
@@ -596,7 +595,6 @@ class Config(BaseModel):
 class Load:
 
     _instance = None
-    version = version
 
     def __new__(cls, *args, **kwargs):
         # return the same instance..

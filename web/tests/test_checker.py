@@ -196,6 +196,7 @@ class TestGetStatusChecksCache:
         # Directly set the cache to a known value and check it's reused
         checker._STATUS_CACHE["result"] = self._mock_checks()
         checker._STATUS_CACHE["ts"]     = time.time()  # fresh
+        checker._STATUS_CACHE["tour"]   = checker._tour
 
         # Second call should return cached value without computing
         with patch("core.checker.load_unit3dbot", return_value={}) as mock_u3d, \

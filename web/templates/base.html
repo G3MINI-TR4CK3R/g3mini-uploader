@@ -156,6 +156,7 @@
 
 <script src="/static/vendor/bootstrap-5.3.3/bootstrap.bundle.min.js"></script>
 <script src="/static/js/i18n.js"></script>
+<script src="/static/js/reglages.js"></script>
 <script>
   // ── Theme toggle ─────────────────────────────────────────────────────────
   function _applyTheme(t) {
@@ -173,13 +174,20 @@
   });
 
   // ── Toast ─────────────────────────────────────────────────────────────────
-  function showToast(msg, type = "info") {
+  let _toastFin = 0;
+  // reglage : nom de REGLAGES (reglages.js), pour un lien vers le champ à remplir
+  function showToast(msg, type = "info", reglage = "") {
     const el = document.getElementById("toast");
     el.className = `toast align-items-center text-bg-${type} border-0`;
-    document.getElementById("toast-body").textContent = msg;
-    bootstrap.Toast.getOrCreateInstance(el, { delay: 3500 }).show();
+    const lien = lienReglage(reglage, "btn btn-sm btn-light ms-2");
+    document.getElementById("toast-body").innerHTML = _escHtmlBase(msg) + lien;
+    // Fermeture à notre charge : le délai d'un toast Bootstrap déjà créé ne change plus
+    const toast = bootstrap.Toast.getOrCreateInstance(el, { autohide: false });
+    toast.show();
+    clearTimeout(_toastFin);
+    _toastFin = setTimeout(() => toast.hide(), lien ? 9000 : 3500);
     // J: log to notification center
-    addNotifToCenter(msg, type);
+    addNotifToCenter(msg, type, reglage);
   }
 
   // ── Notification center (J) ───────────────────────────────────────────────
@@ -201,9 +209,9 @@
     secondary: "bi-circle text-secondary",
   };
 
-  function addNotifToCenter(msg, type) {
+  function addNotifToCenter(msg, type, reglage = "") {
     const ts = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    _notifHistory.unshift({ msg, type, ts });
+    _notifHistory.unshift({ msg, type, ts, reglage });
     if (_notifHistory.length > _NOTIF_MAX) _notifHistory.pop();
     _notifUnread++;
     _renderNotifCenter();
@@ -229,7 +237,7 @@
     list.innerHTML = _notifHistory.map(n => `
       <div class="d-flex align-items-start gap-2 px-3 py-2 border-bottom">
         <i class="bi ${_notifTypeIcon[n.type] || "bi-circle text-secondary"} flex-shrink-0 mt-1"></i>
-        <span class="small flex-grow-1">${_escHtmlBase(n.msg)}</span>
+        <span class="small flex-grow-1">${_escHtmlBase(n.msg)}${lienReglage(n.reglage)}</span>
         <span class="text-muted" style="font-size:.7rem;white-space:nowrap">${n.ts}</span>
       </div>
     `).join("");

@@ -108,8 +108,9 @@ def test_mot_de_passe_de_l_adresse_absent_des_liens_et_de_status(banc, monkeypat
     assert reponse["rows"][0]["tracker_url"] == "https://tracker.invalid/torrents/5"
     assert "CLE-" not in json.dumps(reponse)
     assert duplicate._adresse_gemini() == "https://tracker.invalid"
-    etat = checker._check_tracker({"Gemini_URL": "https://moi:CLE-url@tracker.invalid"})
-    assert etat["status"] == "error" and "CLE-" not in json.dumps(etat)
+    etat = checker._check_tracker({"Gemini_URL": "https://moi:CLE-url@tracker.invalid",
+                                   "Gemini_APIKEY": "CLE-api"})
+    assert (etat["status"], etat["code"]) == ("warn", "injoignable") and "CLE-" not in json.dumps(etat)
     monkeypatch.setattr(automanager, "load_unit3dbot", lambda: {"TRACKER_CONFIG": {
         "Gemini_URL": "https://moi:CLE-url@tracker.invalid", "Gemini_APIKEY": "CLE-api"}})
     gestion = object.__new__(automanager.AutoManager)  # sans son fil de fond

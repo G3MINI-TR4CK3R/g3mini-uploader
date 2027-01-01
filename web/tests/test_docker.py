@@ -77,15 +77,10 @@ def test_mot_de_passe_desactive_seulement_sur_demande():
     assert 'U3D_AUTH_DISABLED: "true"' in _rendu({"MEDIA_DIR": "/films", "U3D_AUTH_DISABLED": "true"})
 
 
-@pytest.mark.parametrize("ids,attendu", [
-    ({}, []),
-    ({"PUID": "1000", "PGID": "1000"}, []),
-    ({"PUID": "1234", "PGID": "2345"}, ["groupmod -o -g 2345 unit3dup", "usermod -o -u 1234 unit3dup"]),
-])
-def test_demarrage_avec_puid_pgid(tmp_path, ids, attendu):
-    """Avant, le compte restait en 1000 alors que les fichiers passaient à PUID."""
+def _demarrer(tmp_path, **reglages):
+    """Lance le vrai script de démarrage, ses dossiers ramenés sous ``tmp_path``."""
     faux, journal = tmp_path / "bin", tmp_path / "journal"
-    faux.mkdir()
+    faux.mkdir(exist_ok=True)
     for nom in ("groupadd", "useradd", "groupmod", "usermod", "chown", "gosu", "id"):
         corps = "echo 1000" if nom == "id" else f'echo "{nom} $*" >> "{journal}"'
         if nom in ("groupadd", "useradd"):
@@ -94,12 +89,47 @@ def test_demarrage_avec_puid_pgid(tmp_path, ids, attendu):
         (faux / nom).chmod(0o755)
     script = (RACINE / "docker-entrypoint.sh").read_text(encoding="utf-8")
     script = re.sub(r"(?<![\w/])/(data|config|app|tmp/unit3dup)\b", rf"{tmp_path}/\1", script)
-    env = {k: v for k, v in os.environ.items() if k not in ("PUID", "PGID")}
+    env = {k: v for k, v in os.environ.items() if k not in ("PUID", "PGID", "U3D_VERSION")}
     fini = subprocess.run(["sh", "-c", script, "entree", "python", "x"], capture_output=True, text=True,
-                          env={**env, **ids, "PATH": f"{faux}:{os.environ['PATH']}"}, timeout=30)
+                          env={**env, **reglages, "PATH": f"{faux}:{os.environ['PATH']}"}, timeout=30)
     assert fini.returncode == 0, fini.stderr
+    return journal, fini.stdout
+
+
+@pytest.mark.parametrize("ids,attendu", [
+    ({}, []),
+    ({"PUID": "1000", "PGID": "1000"}, []),
+    ({"PUID": "1234", "PGID": "2345"}, ["groupmod -o -g 2345 unit3dup", "usermod -o -u 1234 unit3dup"]),
+])
+def test_demarrage_avec_puid_pgid(tmp_path, ids, attendu):
+    """Avant, le compte restait en 1000 alors que les fichiers passaient à PUID."""
+    journal, _ = _demarrer(tmp_path, **ids)
     lignes = journal.read_text().splitlines()
     assert [l for l in lignes if l.startswith(("groupmod", "usermod"))] == attendu
     uid, gid = ids.get("PUID", "1000"), ids.get("PGID", "1000")
     assert any(l.startswith(f"chown -R {uid}:{gid} ") for l in lignes)
     assert lignes[-1] == "gosu unit3dup python x"
+
+
+def test_changement_de_version_garde_les_anciens_reglages(tmp_path):
+    """De 0.8.21 à 1.0.0 : une copie des réglages, une seule, fermée aux autres."""
+    data = tmp_path / "data"
+    data.mkdir()
+    reglages = data / "web_config.json"
+    reglages.write_text('{"source_folder": "/films"}')
+    (data / ".version").write_text("0.8.21")
+    _, dit = _demarrer(tmp_path, U3D_VERSION="1.0.0")
+    copie = data / "web_config.json.bak.0.8.21"
+    assert copie.read_text() == reglages.read_text() and copie.stat().st_mode & 0o077 == 0
+    assert "0.8.21 → 1.0.0" in dit and (data / ".version").read_text() == "1.0.0"
+    reglages.write_text("{}")
+    _demarrer(tmp_path, U3D_VERSION="1.0.0")
+    assert [f.name for f in data.glob("*.bak.*")] == [copie.name] and "films" in copie.read_text()
+
+
+def test_le_meme_numero_de_version_partout():
+    def lu(fichier, motif):
+        return re.search(motif, (RACINE / fichier).read_text(encoding="utf-8"), re.MULTILINE).group(1)
+    numero = lu("web/core/nom.py", r'^VERSION = "(\d+\.\d+\.\d+)"$')
+    assert lu("pyproject.toml", r'^version = "(.*)"$') == numero
+    assert lu("Dockerfile", r'U3D_VERSION="(.*)"') == numero

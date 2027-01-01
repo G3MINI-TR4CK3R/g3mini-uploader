@@ -31,6 +31,8 @@ _SORTIE_OK = 0
 _SORTIE_ECHEC = 1
 _SORTIE_EN_LIGNE_SANS_SEED = 3
 _SORTIE_RIEN_ENVOYE = 4
+# Réglage refusé par la CLI au démarrage (common/settings.py)
+_CHAMP_REFUSE = re.compile(r"(?:Please fix (?:the )?'|(?:Invalid URL|No PID) value for )(\w+)", re.IGNORECASE)
 
 # Résultats qui interdisent de relancer sans que l'utilisateur ait vérifié
 A_VERIFIER = frozenset({"incertain", "pas_en_seed"})
@@ -317,6 +319,7 @@ class Job:
         self._envoi = False           # un envoi est parti, ou a pu partir
         self.outcome: str | None = None
         self.detail = ""
+        self.champ = ""               # réglage que la CLI a refusé au démarrage
         self.releases: list[dict] = []
         self.runs: dict[int, str] = {}     # commande lancée -> chemin visé
         self._illisible = False            # journal illisible : tout est incertain
@@ -450,6 +453,7 @@ class Job:
             "detail":      self.detail,
             "releases":    self.releases_publiques(),
             "verifications": self.verifications(),
+            "champ":       self.champ,
         }
         if include_lines:
             d["lines"] = self._console.display_lines()[-300:]
@@ -519,7 +523,7 @@ class Job:
         _emettre("job_status", {
             "id": self.id, "status": s, "ended_at": self.ended_at, "outcome": self.outcome,
             "detail": self.detail, "releases": self.releases_publiques(),
-            "verifications": self.verifications(),
+            "verifications": self.verifications(), "champ": self.champ,
         })
 
     def _commands(self) -> list[list[str]]:
@@ -761,6 +765,9 @@ class Job:
         self.outcome, detail = resultats.bilan(journal)
         if self.outcome == "inconnu" and self._non_lance:
             self.outcome = "erreur"
+        if self.outcome == "inconnu":
+            refuses = _CHAMP_REFUSE.findall("".join(self._console.display_lines()))
+            self.champ = refuses[-1] if refuses else ""
         self._envoi = survivant or resultats.a_envoye(journal)
         if survivant:
             self.outcome, detail = "incertain", "l'ancien processus tourne encore"

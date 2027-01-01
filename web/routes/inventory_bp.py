@@ -46,7 +46,7 @@ def api_inventory_sync():
     cfg = load_web_config()
     src = cfg.get("source_folder", "")
     if not src:
-        return jsonify({"error": "source_folder non défini"}), 400
+        return jsonify({"error": "source_folder non défini", "reglage": "dossier"}), 400
 
     started = trigger_background_inventory(src, force=force)
     return jsonify({"started": started, "already_running": not started})

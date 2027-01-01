@@ -170,6 +170,7 @@
     if (_qbitError && _seedFilter === "seeding") lignes.push(t("inventory.filter_partial"));
     if (_refus)     lignes.push(t("inventory.refus." + _refus));
     msg.textContent = lignes.join(" ");
+    msg.insertAdjacentHTML("beforeend", lienReglage(REGLAGE_DU_CLIENT[_qbitError || _refus]));
     msg.classList.toggle("d-none", !lignes.length);
   }
 
@@ -285,7 +286,7 @@
         <button type="button" class="btn-close" data-lot="fermer"></button></div>`);
       lignes.push(`<div>${_esc(t("inventory.lot.bilan", lot.remises, lot.deja, lot.introuvables, lot.nb_echecs))}</div>`);
       if (lot.restantes) lignes.push(`<div>${_esc(t("inventory.lot.restantes", lot.restantes))}</div>`);
-      if (lot.motif) lignes.push(`<div class="text-danger">${_esc(t("inventory.client_error." + lot.motif))}</div>`);
+      if (lot.motif) lignes.push(`<div class="text-danger">${_esc(t("inventory.client_error." + lot.motif))}${lienReglage(REGLAGE_DU_CLIENT[lot.motif])}</div>`);
     }
     if (lot.nb_echecs) {
       const echecs = lot.echecs.map(e =>
@@ -311,6 +312,7 @@
     } else if (a.refus) {
       const client = ["url", "client_autre", "injoignable"].includes(a.refus);
       zone.textContent = t((client ? "inventory.client_error." : "inventory.lot.refus.") + a.refus);
+      if (client) zone.insertAdjacentHTML("beforeend", lienReglage(REGLAGE_DU_CLIENT[a.refus]));
     } else {
       zone.innerHTML = `<p class="mb-1">${_esc(t("inventory.lot.apercu", a.a_remettre, a.introuvables))}</p>
         <p class="mb-0 small text-muted">${_esc(t("inventory.lot.note"))}</p>`;

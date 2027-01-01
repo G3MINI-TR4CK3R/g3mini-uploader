@@ -141,9 +141,10 @@ assert gemini_inventory._get_username_from_api(tracker) is None
 def panne(req, **k):
     raise urllib.error.URLError("refusé : " + req.full_url + "?api_key=" + cle)
 urllib.request.urlopen = panne
+urllib.request.OpenerDirector.open = lambda self, req, *a, **k: panne(req)
 from core import checker
 from core.automanager import AutoManager
-etats = [checker._check_tracker({"Gemini_URL": "https://gemini.invalid"}),
+etats = [checker._check_tracker({"Gemini_URL": "https://gemini.invalid", "Gemini_APIKEY": cle}),
          checker._check_tmdb({"TMDB_APIKEY": cle})]
 gestion = AutoManager()
 gestion._log_add("Gemini scan erreur: ?api_token=" + cle)

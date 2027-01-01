@@ -87,15 +87,16 @@ function _setScanProgress(phase, detail, event) {
 }
 
 // ── Échec d'analyse : un encadré reste à la place du tableau ────────────────
-function _afficherEchec(message) {
+function _afficherEchec(message, reglage = "") {
   const box = document.getElementById("scan-echec");
   if (!box) return;
   box.textContent = message;
+  box.insertAdjacentHTML("beforeend", lienReglage(reglage));
   box.classList.toggle("d-none", !message);
 }
 
 /** Rien de ce qui reste à l'écran ou en cache ne correspondrait au dossier : on l'ôte. */
-function _echecScan(message, niveau = "danger") {
+function _echecScan(message, niveau = "danger", reglage = "") {
   scanItems = [];
   _dossierTableau = "";
   renderPreview(scanItems);
@@ -108,19 +109,19 @@ function _echecScan(message, niveau = "danger") {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ folder: _currentScanFolder, action: "clear" }),
   }).catch(() => {});
-  _afficherEchec(message);
-  showToast(message, niveau);
+  _afficherEchec(message, reglage);
+  showToast(message, niveau, reglage);
 }
 
 /** Annulation ou refus : rien n'a changé, le tableau du même dossier reste. */
-function _arretScan(message, niveau) {
+function _arretScan(message, niveau, reglage = "") {
   if (!scanItems.length || _dossierTableau !== _currentScanFolder) {
-    _echecScan(message, niveau);
+    _echecScan(message, niveau, reglage);
     return;
   }
   setScanCacheWithServer(_currentScanFolder, scanItems);
-  _afficherEchec(message);
-  showToast(message, niveau);
+  _afficherEchec(message, reglage);
+  showToast(message, niveau, reglage);
 }
 
 /** Changement de dossier : l'analyse en cours ne doit plus rien afficher. */
@@ -150,7 +151,7 @@ async function _doScan(extraParams = {}) {
     src = web?.source_folder || "";
   }
   if (!src) {
-    showToast(t("jobs.toast.no_source"), "warning");
+    showToast(t("jobs.toast.no_source"), "warning", "dossier");
     return;
   }
 
@@ -191,7 +192,7 @@ async function _doScan(extraParams = {}) {
     }
     if (!init.task_id) {
       _setScanProgress("done", "");
-      _arretScan(t("scan.echec.erreur", init.error || resp.status), "danger");
+      _arretScan(t("scan.echec.erreur", init.error || resp.status), "danger", init.reglage);
       return;
     }
     _demarrerSuivi({ taskId: init.task_id, dossier: src, genre: "scan" });
@@ -317,8 +318,8 @@ async function _suivreAnalyse(gen) {
       : data ? t("scan.echec." + data.__echec, data.detail || "") : t("scan.echec.injoignable");
     if (affiche) _redessiner();
     // Des lignes reçues restent : ce qui est vérifié le reste, le reste ne l'est pas
-    if (arretee || affiche || analyse.reprise) _arretScan(message, arretee ? "secondary" : "danger");
-    else _echecScan(message);
+    if (arretee || affiche || analyse.reprise) _arretScan(message, arretee ? "secondary" : "danger", data?.reglage);
+    else _echecScan(message, "danger", data?.reglage);
     return;
   }
   window._dupSkipTh = data.duplicate_skip_threshold_pct ?? 0;
@@ -526,8 +527,8 @@ function _redessiner() {
 function _direArret(data) {
   if (data.arret !== "reseau") return false;
   const message = t("scan.echec.reseau", data.unchecked_paths?.length || 0);
-  _afficherEchec(message);
-  showToast(message, "danger");
+  _afficherEchec(message, "adresse");
+  showToast(message, "danger", "adresse");
   return true;
 }
 
@@ -642,7 +643,7 @@ function _waitForScanResult(taskId, surLignes, depuis = 0) {
         }
         if (d.status === "done")      return finir(d.result);
         if (d.status === "cancelled") return finir({ __cancelled: true });
-        if (d.status === "error")     return finir({ __echec: "erreur", detail: d.error });
+        if (d.status === "error")     return finir({ __echec: "erreur", detail: d.error, reglage: d.reglage });
         if (d.status === "not_found") return finir({ __echec: "redemarrage" });
         repondu = d.status === "running";
       } catch { /* serveur occupé ou coupure : on réessaie */ }

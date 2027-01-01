@@ -2,8 +2,9 @@
 import time
 from flask import Blueprint, jsonify
 
+from core.nom import VERSION
+
 _start_time = time.time()
-_VERSION    = "0.8.21"
 
 bp = Blueprint("health", __name__)
 
@@ -12,6 +13,6 @@ bp = Blueprint("health", __name__)
 def api_health():
     return jsonify({
         "status":  "ok",
-        "version": _VERSION,
+        "version": VERSION,
         "uptime":  int(time.time() - _start_time),
     })
