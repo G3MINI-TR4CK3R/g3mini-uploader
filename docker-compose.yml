@@ -1,0 +1,69 @@
+# Réglages propres à chaque installation : fichier .env (modèle : .env.example)
+services:
+
+  # ── Dashboard web ─────────────────────────────────────────────────────────
+  unit3dup-web:
+    build:
+      context: .
+    image: unit3dup:latest
+    container_name: unit3dup-web
+    restart: unless-stopped
+    environment:
+      TZ: "${TZ:-Europe/Paris}"
+      PUID: "${PUID:-1000}"
+      PGID: "${PGID:-1000}"
+      UNIT3DUP_CONFIG_ROOT: /config
+      HOME: /tmp/unit3dup
+      U3D_WEB_HOST: "0.0.0.0"
+      U3D_WEB_PORT: "5000"
+      # Adresse publique, seulement si la page dit ne pas la reconnaître (vide = accès direct)
+      # Utile derrière un reverse proxy : U3D_CORS_ORIGINS=https://mondomaine.com
+      U3D_CORS_ORIGINS: "${U3D_CORS_ORIGINS:-}"
+      # "true" : un reverse proxy est devant, X-Forwarded-For donne l'adresse du visiteur
+      U3D_PROXY: "${U3D_PROXY:-}"
+      # "true" : aucun mot de passe (seulement derrière un autre système de connexion)
+      U3D_AUTH_DISABLED: "${U3D_AUTH_DISABLED:-}"
+    ports:
+      # Sans WEB_BIND, le dashboard n'est joignable que depuis la machine elle-même
+      - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-5000}:5000"
+    volumes:
+      # Config tracker (Unit3Dbot.json)
+      - ./docker-data/config:/config
+      # Donnees persistantes du dashboard (web_config.json, history.db, logs, SSL)
+      - ./docker-data/web-data:/data
+      # Dossier source media : même chemin dans le conteneur que sur l'hôte
+      - "${MEDIA_DIR:?dossier des medias a indiquer dans .env}:${MEDIA_DIR}"
+    healthcheck:
+      # Certificat auto-signé (--tls) : on ne vérifie pas le certificat pour le check local
+      test: ["CMD", "python", "-c", "import ssl, urllib.request; urllib.request.urlopen('https://localhost:5000/api/health', context=ssl._create_unverified_context(), timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+    # Pour activer HTTPS (certificat auto-signe genere au premier demarrage) :
+    command: ["python", "start_web.py", "--tls"]
+
+  # ── Watcher CLI (optionnel) ───────────────────────────────────────────────
+  # Lance le mode --watcher de l'outil en ligne de commande.
+  # Activer avec : docker compose --profile watcher up -d
+  unit3dup-watcher:
+    build:
+      context: .
+    image: unit3dup:latest
+    container_name: unit3dup-watcher
+    restart: unless-stopped
+    environment:
+      TZ: "${TZ:-Europe/Paris}"
+      PUID: "${PUID:-1000}"
+      PGID: "${PGID:-1000}"
+      UNIT3DUP_CONFIG_ROOT: /config
+      HOME: /tmp/unit3dup
+    volumes:
+      - ./docker-data/config:/config
+      - ./docker-data/watch:/watch
+      - ./docker-data/done:/done
+      # Dossier source media (même montage que le service web)
+      - "${MEDIA_DIR:?dossier des medias a indiquer dans .env}:${MEDIA_DIR}"
+    command: ["unit3dup", "-watcher"]
+    profiles:
+      - watcher

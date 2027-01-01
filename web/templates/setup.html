@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="fr" data-bs-theme="dark" id="html-root">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ nom }}</title>
+  <link rel="stylesheet" href="/static/vendor/bootstrap-5.3.3/bootstrap.min.css">
+  <link rel="stylesheet" href="/static/vendor/bootstrap-icons-1.11.3/bootstrap-icons.min.css">
+  <link rel="stylesheet" href="/static/css/style.css">
+  <script>
+    (function(){
+      const t = localStorage.getItem("u3d-theme") || "dark";
+      document.getElementById("html-root").setAttribute("data-bs-theme", t);
+    })();
+  </script>
+</head>
+<body class="d-flex align-items-center justify-content-center min-vh-100">
+
+<div class="card shadow-lg" style="width:100%;max-width:380px">
+  <div class="card-body p-4">
+    <div class="text-center mb-4">
+      <i class="bi bi-shield-lock-fill text-primary fs-1"></i>
+      <h4 class="mt-2 mb-0 fw-bold">{{ nom }}</h4>
+      <small class="text-muted" data-i18n="auth.setup.title">Créez le mot de passe du dashboard</small>
+    </div>
+
+    <div id="alert-box" class="alert alert-danger d-none mb-3 py-2" role="alert"></div>
+
+    <form id="setup-form" onsubmit="doSetup(event)">
+      <div class="mb-3">
+        <label class="form-label small fw-semibold" for="pwd-new" data-i18n="config.security.new_password">Nouveau mot de passe</label>
+        <input type="password" id="pwd-new" class="form-control" autocomplete="new-password"
+               minlength="{{ mdp_min }}" autofocus required>
+        <div class="form-text" data-i18n="auth.setup.hint">10 caractères minimum</div>
+      </div>
+      <div class="mb-3">
+        <label class="form-label small fw-semibold" for="pwd-confirm" data-i18n="config.security.confirm_password">Confirmer</label>
+        <input type="password" id="pwd-confirm" class="form-control" autocomplete="new-password" required>
+      </div>
+      <button type="submit" class="btn btn-primary w-100" id="btn-setup" data-i18n="auth.setup.btn">Créer le mot de passe</button>
+    </form>
+  </div>
+</div>
+
+<script src="/static/vendor/bootstrap-5.3.3/bootstrap.bundle.min.js"></script>
+<script src="/static/js/i18n.js"></script>
+<script>
+async function doSetup(e) {
+  e.preventDefault();
+  const btn = document.getElementById("btn-setup");
+  const box = document.getElementById("alert-box");
+  const password = document.getElementById("pwd-new").value;
+  const show = key => { box.textContent = t(key); box.classList.remove("d-none"); };
+  box.classList.add("d-none");
+  if (password !== document.getElementById("pwd-confirm").value) { show("config.security.error_mismatch"); return; }
+  btn.disabled = true;
+  const resp = await fetch("/api/auth/setup", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({ password }),
+  }).catch(() => null);
+  if (resp?.ok) { window.location.href = "/"; return; }
+  btn.disabled = false;
+  const error = (await resp?.json().catch(() => ({})))?.error;
+  show(error === "too_short" ? "config.security.error_short"
+     : error === "already_set" ? "auth.setup.already"
+     : error === "other_site" ? "auth.error.other_site"
+     : "config.security.error_save");
+}
+</script>
+</body>
+</html>

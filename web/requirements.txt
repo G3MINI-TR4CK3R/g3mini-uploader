@@ -1,0 +1,6 @@
+flask>=3.0,<4
+flask-socketio>=5.3,<6
+python-engineio>=4.12   # l'origine d'une connexion Socket.IO est contrôlée par une fonction (déjà installé par flask-socketio)
+simple-websocket>=1.0,<2
+eventlet>=0.35.0,<1
+werkzeug>=3.0       # hash mot de passe (pbkdf2:sha256) — dep transitive de flask, pinned explicitement

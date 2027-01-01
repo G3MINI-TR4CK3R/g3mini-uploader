@@ -1,0 +1,64 @@
+# Python
+__pycache__/
+*.py[cod]
+*.so
+mypy.ini
+
+# Distribution / packaging
+*.egg-info/
+dist/
+build/
+
+# Environnements virtuels
+.venv/
+venv/
+env/
+
+# Cache unit3dup
+unit3dup/http_cache/
+
+unti3dupManyx/
+
+# Dossier de configuration local (normalement dans ~/)
+Unit3Dup_config/
+docker-data/
+config/
+docker-compose.override.yml
+
+# Config personnelle (ne jamais committer)
+*.json
+!pyproject.toml
+# Locales i18n : ces JSON font partie du code source
+!web/static/locales/*.json
+.env
+*.secret
+*.secrets
+*.key
+*.pem
+*.env
+
+# Base de données locale
+*.db
+
+# Logs
+*.log
+web/logs/
+
+# IDE
+.idea/
+.vscode/
+
+# WEB
+web/*.json
+web/*secret*
+
+# Config
+Unit3Dbot.json
+web/web_config.json
+
+# Tests — ignore generic tests/ but track the web dashboard test suite
+tests/
+!web/tests/
+api.txt
+*.bak
+*.corrupt*

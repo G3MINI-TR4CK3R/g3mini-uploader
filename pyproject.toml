@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+dynamic = ["dependencies"]
+name = "Unit3Dup"
+version = "0.8.21"
+description = "G3MINI Uploader : envoi automatique vers un tracker UNIT3D, depuis un dashboard web"
+readme = "README.md"
+requires-python = ">=3.10"
+license =  "MIT"
+
+authors = [
+  { name = "Lan7ium" }
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+exclude = ["tests", "docs","http_cache","venv*"]
+
+[tool.setuptools.dynamic]
+dependencies = {file = ["requirements.txt"]}
+
+
+[project.scripts]
+unit3dup = "unit3dup.__main__:main"
+
+
+[tool.pytest.ini_options]
+# Lancer depuis le dépôt racine avec le venv :
+#   .venv/Scripts/python -m pytest web/tests/ -v
+# Ou depuis le répertoire web/ :
+#   cd web && python -m pytest tests/ -v
+testpaths = ["web/tests"]
+addopts   = "-q"
+
+
