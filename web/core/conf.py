@@ -125,6 +125,7 @@ def _web_defaults() -> dict:
         },
         "confirm_mode": False,
         "recursive_scan": False,
+        "envoi_episode_1": True,         # avec une saison 1 : envoyer aussi S01E01 à part
         "duplicate_ask_pct": 0.0,
         "duplicate_cache_ttl_sec": 0,
         "auto_manage": {
@@ -532,6 +533,11 @@ def _effective_type(item: dict) -> str:
     if item.get("type") == "season" and item.get("episode_num") is not None:
         return "episode"
     return item.get("type", "file")
+
+
+def episode_1_voulu() -> bool:
+    """Le réglage du moment ; un job garde celui de sa création (``item["episode_1"]``)."""
+    return load_web_config().get("envoi_episode_1") is not False
 
 
 def add_to_history(job) -> list:

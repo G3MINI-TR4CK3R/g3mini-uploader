@@ -127,6 +127,13 @@
               Si le dossier source contient des sous-dossiers catégories (ex&nbsp;: <code>Films/</code>, <code>Séries/</code>), les analyser aussi. Les dossiers de rangement (nom sans année, qualité, saison ni équipe) sont ouverts, y compris une collection au nom nu comme «&nbsp;Harry Potter&nbsp;», film par film.
             </div>
           </div>
+          <div class="col-12">
+            <div class="form-check form-switch">
+              <input class="form-check-input" type="checkbox" id="src-envoi_episode_1" checked data-bwignore="true" data-1p-ignore data-lpignore="true" autocomplete="off">
+              <label class="form-check-label" for="src-envoi_episode_1" data-i18n="config.scan.episode_1">Envoyer aussi l'épisode 1 avec une saison 1</label>
+            </div>
+            <div class="form-text" data-i18n="config.scan.episode_1_hint">Coché : S01E01 part aussi tout seul, en plus de la saison 1 ou de l'intégrale. Décoché : seule la saison part. Un épisode 1 choisi à part est toujours envoyé. Les envois déjà dans la file ne changent pas.</div>
+          </div>
           <div class="col-md-6">
             <label class="form-label fw-semibold" data-i18n="config.scan.max_concurrent_label">Jobs simultanés</label>
             <input type="number" class="form-control" id="src-max_concurrent_jobs"

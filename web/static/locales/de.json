@@ -255,6 +255,8 @@
   "config.scan.log_retention_label": "Log-Aufbewahrung (Tage)",
   "config.scan.max_concurrent_hint": "Anzahl paralleler Jobs. 1 = sequenziell (empfohlen).",
   "config.scan.max_concurrent_label": "Gleichzeitige Jobs",
+  "config.scan.episode_1": "Episode 1 mit einer Staffel 1 auch einzeln hochladen",
+  "config.scan.episode_1_hint": "An: S01E01 wird zusätzlich zu Staffel 1 oder zur kompletten Serie auch einzeln hochgeladen. Aus: Nur die Staffel wird hochgeladen. Eine einzeln ausgewählte Episode 1 wird immer hochgeladen. Uploads, die schon in der Warteschlange stehen, ändern sich nicht.",
   "config.scan.recursive": "Rekursiver Scan des Quellordners",
   "config.scan.recursive_hint": "Falls der Quellordner Kategorie-Unterordner enthält (z. B. Filme/, Serien/), diese ebenfalls analysieren. Ablageordner (Name ohne Jahr, Qualität, Staffel oder Team) werden geöffnet, auch eine Sammlung mit schlichtem Namen wie „Harry Potter“, Film für Film.",
   "config.scan.require_tag": "Verfolgtes oder eigenes Team erforderlich",

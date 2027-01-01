@@ -255,6 +255,8 @@
   "config.scan.log_retention_label": "Rétention logs (jours)",
   "config.scan.max_concurrent_hint": "Nombre de jobs pouvant tourner en parallèle. 1 = séquentiel (recommandé).",
   "config.scan.max_concurrent_label": "Jobs simultanés",
+  "config.scan.episode_1": "Envoyer aussi l'épisode 1 avec une saison 1",
+  "config.scan.episode_1_hint": "Coché : S01E01 part aussi tout seul, en plus de la saison 1 ou de l'intégrale. Décoché : seule la saison part. Un épisode 1 choisi à part est toujours envoyé. Les envois déjà dans la file ne changent pas.",
   "config.scan.recursive": "Scan récursif du dossier source",
   "config.scan.recursive_hint": "Si le dossier source contient des sous-dossiers catégories (ex : Films/, Séries/), les analyser aussi. Les dossiers de rangement (nom sans année, qualité, saison ni équipe) sont ouverts, y compris une collection au nom nu comme « Harry Potter », film par film.",
   "config.scan.require_tag": "Exiger une team suivie ou la tienne",

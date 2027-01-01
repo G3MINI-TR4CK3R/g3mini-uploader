@@ -10,6 +10,8 @@ from common import config_settings
 from view import custom_console
 
 class VideoFrame:
+    """ffmpeg ne reçoit jamais l'entrée du moteur : il y lirait les réponses (« q » l'arrête)."""
+
     def __init__(self, video_path: str, num_screenshots: int):
         """
         Initialize VideoFrame object
@@ -109,7 +111,7 @@ class VideoFrame:
             str(self.video_path),
         ]
         try:
-            result = subprocess.run(command, capture_output=True, text=True, check=True)
+            result = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, text=True, check=True)
             duration = float(result.stdout.strip())
         except subprocess.CalledProcessError:
             custom_console.bot_error_log(
@@ -146,7 +148,7 @@ class VideoFrame:
             "-",
         ]
         try:
-            result = subprocess.run(command, capture_output=True, check=True, timeout=20)
+            result = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, check=True, timeout=20)
             return Image.open(io.BytesIO(result.stdout))
         except subprocess.CalledProcessError as e:
             custom_console.bot_error_log(f"IMAGES Error: Please verify if your file is corrupted")
@@ -196,7 +198,7 @@ class VideoFrame:
         ]
 
         try:
-            subprocess.run(command, capture_output=True, check=True)
+            subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, check=True)
             if not os.path.isfile(output_path):
                 print(f"file {output_path} doesn't exist !")
                 exit(1)

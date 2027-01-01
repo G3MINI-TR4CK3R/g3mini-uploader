@@ -9,7 +9,7 @@ from pathlib import Path
 from flask import Blueprint, abort, jsonify, request
 from extensions import socketio
 from shared import _jobs, _jobs_lock, _job_queue, _queue_cv
-from core.conf import load_web_config, tags_d_analyse, VENV_BIN, charger_cli
+from core.conf import episode_1_voulu, load_web_config, tags_d_analyse, VENV_BIN, charger_cli
 from core.job import EN_COURS, Job, ajouter_job, ancienne_collection, chemins_envoyes
 from core.scanner import scan_source, in_aux_dir, s01e01_rank
 from core.duplicate import apply_duplicate_checks, apply_phase4_checks, doublons_coupes, vider_memoire, _duplicate_skip_threshold_pct, _duplicate_cache_ttl_sec
@@ -405,6 +405,41 @@ def _numero_confirme(valeur, nom: str) -> "dict | None":
             "saisi": valeur.get("saisi") is True}
 
 
+def a_envoyer(lignes: list, sans_numero: list):
+    """Ce que demandent les lignes du tableau : (élément d'un job, identifiant de sa ligne).
+
+    Un film de collection sans numéro TMDB va dans ``sans_numero``."""
+    for item in lignes:
+        # "duplicate" accepted too: the user can force a false-positive upload
+        # (explicit checkbox + confirmation on the frontend).
+        if item.get("status") not in ("pending", "duplicate_ask", "duplicate"):
+            continue
+        # Recalculé ici : gardé avec le job pour la relance et la file restaurée
+        item = {**item, "doublons_confirmes": _releases_montrees(item),
+                "episode_1": episode_1_voulu()}
+        item.pop("auto", None)      # marque réservée à l'envoi automatique
+
+        if item.get("type") == "collection":
+            # Expand collection: one job per video file in the collection
+            noms = item.get("film_names") or {}     # chaque film a son propre nom
+            numeros = item.get("film_tmdb")         # et son propre numéro TMDB
+            numeros = numeros if isinstance(numeros, dict) else {}
+            for file_path in (item.get("files") or []):
+                film = _numero_confirme(numeros.get(file_path),
+                                        noms.get(file_path) or Path(file_path).name)
+                if film is None:    # jamais de job sans numéro : « force » n'y change rien
+                    sans_numero.append({"id": item.get("id"), "nom": Path(file_path).name,
+                                        "chemin": file_path})
+                    continue
+                yield film_en_job(item, file_path, film, noms.get(file_path, "")), item.get("id")
+        else:
+            # L'identifiant nomme aussi des fichiers : forme stricte exigée
+            identifiant = item.get("id")
+            if not isinstance(identifiant, str) or not _ID_RE.fullmatch(identifiant):
+                item = {**item, "id": str(uuid.uuid4())}
+            yield item, identifiant
+
+
 @bp.route("/api/jobs", methods=["POST"])
 def api_create_jobs():
     d       = request.json or {}
@@ -424,35 +459,8 @@ def api_create_jobs():
         else:
             created.append(job.to_dict())
 
-    for item in d.get("items", []):
-        # "duplicate" accepted too: the user can force a false-positive upload
-        # (explicit checkbox + confirmation on the frontend).
-        if item.get("status") not in ("pending", "duplicate_ask", "duplicate"):
-            continue
-        # Recalculé ici : gardé avec le job pour la relance et la file restaurée
-        item = {**item, "doublons_confirmes": _releases_montrees(item)}
-        item.pop("auto", None)      # marque réservée à l'envoi automatique
-
-        if item.get("type") == "collection":
-            # Expand collection: one job per video file in the collection
-            noms = item.get("film_names") or {}     # chaque film a son propre nom
-            numeros = item.get("film_tmdb")         # et son propre numéro TMDB
-            numeros = numeros if isinstance(numeros, dict) else {}
-            for file_path in (item.get("files") or []):
-                film = _numero_confirme(numeros.get(file_path),
-                                        noms.get(file_path) or Path(file_path).name)
-                if film is None:    # jamais de job sans numéro : « force » n'y change rien
-                    sans_numero.append({"id": item.get("id"), "nom": Path(file_path).name,
-                                        "chemin": file_path})
-                    continue
-                creer(film_en_job(item, file_path, film, noms.get(file_path, "")), item.get("id"))
-        else:
-            # L'identifiant nomme aussi des fichiers : forme stricte exigée
-            identifiant = item.get("id")
-            if not isinstance(identifiant, str) or not _ID_RE.fullmatch(identifiant):
-                creer({**item, "id": str(uuid.uuid4())}, identifiant)
-            else:
-                creer(item, identifiant)
+    for item, id_page in a_envoyer(d.get("items", []), sans_numero):
+        creer(item, id_page)
     if created:
         socketio.emit("job_list", created)
     return jsonify({"created": created, "a_confirmer": a_confirmer, "sans_numero": sans_numero,
@@ -496,7 +504,7 @@ def api_reorder_jobs():
 _NOM_MAX = 255      # longueur d'un nom saisi à la relance
 # Ce que la fenêtre des noms lit d'un élément
 _CHAMPS_FENETRE = ("name", "path", "type", "tag", "tmdb_id", "tmdb_origin", "tmdb_year",
-                   "season_num", "episode_num", "episode_upload")
+                   "season_num", "episode_num", "episode_upload", "episode_1")
 
 
 def _renommable(job) -> bool:
@@ -771,7 +779,7 @@ def _build_sub_items(
                         Used as lookup key in U3D_CUSTOM_NAME_MAP.
       ``name``        — normalised upload name (pre-filled in the editable input).
     """
-    from core.scanner import episode_upload_for_item
+    from core.scanner import episode_a_part
 
     item_type  = item.get("type", "")
     item_path  = item.get("path", "")
@@ -852,7 +860,7 @@ def _build_sub_items(
 
     # L'épisode envoyé à part : celui que le job choisira (un épisode seul n'en a pas)
     if item_type == "integrale" or (item_type == "season" and item.get("episode_num") is None):
-        ep_file = item.get("episode_upload") or episode_upload_for_item(item)
+        ep_file = episode_a_part(item)
         if ep_file:
             ep_src = Path(ep_file).stem.replace(" ", ".")
             sub_items.append({
@@ -914,13 +922,15 @@ def api_normalize_names():
             ]
         })
 
-    from core.scanner import episode_upload_for_item
+    from core.scanner import episode_a_part
     from core.tmdb_search import get_tmdb_english_title
 
     result = []
     limite = threading.Event()      # un 429 de TMDB : plus de recherche pour cette demande
     for item in items:
         films = None
+        # Une relance montre ce que le job d'origine enverra
+        item = {"episode_1": episode_1_voulu(), **item}
         if item.get("type") == "collection":
             # La fiche, l'année, l'origine et le tag du dossier ne valent pour aucun film
             item = {**item, "tmdb_id": 0, "tmdb_year": None, "tmdb_origin": "", "tag": ""}
@@ -1036,7 +1046,7 @@ def api_normalize_names():
             paths = [raw_path]
             if item_type == "season" and item.get("episode_num") is not None:
                 # La CLI reçoit la vidéo du dossier : ses doutes comptent aussi
-                paths.append(item.get("episode_upload") or episode_upload_for_item(item) or raw_path)
+                paths.append(episode_a_part(item) or raw_path)
             doutes = ["echec"] if echec else _doubts(normalized, *paths, fiche_film=film)
         result.append({"id": item.get("id", ""), "name": name, "normalized": normalized,
                        "doutes": doutes, "sub_items": sub_items})

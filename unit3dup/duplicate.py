@@ -159,7 +159,7 @@ class Duplicate:
                     self.dossier_serie = series_folder_name(self.content.torrent_path, [
                         getattr(prefs, "WATCHER_PATH", None), getattr(prefs, "DESTINATION_PATH", None),
                         getattr(self.cli, "scan", None),
-                        *os.environ.get("U3D_SOURCE_FOLDERS", "").split(os.pathsep)])
+                        *self._dossiers_source()])
                 self._titre = lire(self.dossier_serie)
         return self._titre
 
@@ -328,10 +328,18 @@ class Duplicate:
             verdict = verdict._replace(niveau="peut_etre", raison="titre_incertain", seuil=None)
         return None if verdict.niveau == "non" else (release, verdict)
 
+    @staticmethod
+    def _numero_tmdb() -> str:
+        return os.environ.get("U3D_TMDB_ID", "").strip()
+
+    @staticmethod
+    def _dossiers_source() -> list:
+        return os.environ.get("U3D_SOURCE_FOLDERS", "").split(os.pathsep)
+
     def _comparer_titres(self, attributes: dict, titre) -> str:
         distant = titres.lire(attributes['name'], self.fiche().genre, self.lecture)
         # Même numéro TMDB (donné par le dashboard) : seuls deux numéros de suite différents comptent
-        numero = os.environ.get("U3D_TMDB_ID", "").strip()
+        numero = self._numero_tmdb()
         meme_oeuvre = numero.isdigit() and int(numero) > 0 and str(attributes.get('tmdb_id')) == numero
         if meme_oeuvre:
             return titres.AUTRE if titres.numeros_opposes(self.titre(), distant) else titres.MEME

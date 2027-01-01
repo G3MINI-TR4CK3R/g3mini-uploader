@@ -255,6 +255,8 @@
   "config.scan.log_retention_label": "Conservazione log (giorni)",
   "config.scan.max_concurrent_hint": "Numero di job in parallelo. 1 = sequenziale (consigliato).",
   "config.scan.max_concurrent_label": "Job simultanei",
+  "config.scan.episode_1": "Inviare anche l'episodio 1 con una stagione 1",
+  "config.scan.episode_1_hint": "Attivo: S01E01 viene inviato anche da solo, oltre alla stagione 1 o alla serie completa. Disattivo: viene inviata solo la stagione. Un episodio 1 scelto a parte viene sempre inviato. Gli invii già in coda non cambiano.",
   "config.scan.recursive": "Scan ricorsivo della cartella sorgente",
   "config.scan.recursive_hint": "Se la cartella sorgente contiene sotto-cartelle categoria (es: Film/, Serie/), analizzare anche quelle. Le cartelle di archiviazione (nome senza anno, qualità, stagione né team) vengono aperte, compresa una raccolta dal nome semplice come «Harry Potter», film per film.",
   "config.scan.require_tag": "Richiedi un team seguito o il tuo",

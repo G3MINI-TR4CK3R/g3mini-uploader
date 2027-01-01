@@ -53,8 +53,8 @@ def _condense(octets: bytes) -> str:
 
 
 class _Releve:
-    def __init__(self, run):
-        self.run = run
+    def __init__(self, run, sans=()):
+        self.run, self.sans = run, sans
         self.empreintes = _empreintes(run)
         self.effaces = [(run.tracker.url, "<tracker>"), (f"127.0.0.1:{run.qbit.port}", "<client>"),
                         (str(run.base), "<base>")]
@@ -129,8 +129,9 @@ class _Releve:
     def journal(self):
         fichier = self.run.base / JOURNAL
         lignes = fichier.read_text(encoding="utf-8").splitlines() if fichier.exists() else []
-        return {"evenements": [self._evenement(json.loads(ligne)) for ligne in lignes],
-                "avant_chaque_envoi": self.run.tracker.notes_avant_envoi}
+        return {"evenements": [self._evenement(ev) for ev in map(json.loads, lignes) if ev.get("etape") not in self.sans],
+                "avant_chaque_envoi": [[etape for etape in notes if etape not in self.sans]
+                                       for notes in self.run.tracker.notes_avant_envoi]}
 
     def _evenement(self, evenement) -> dict:
         """Une date absente, illisible ou sans fuseau reste telle quelle : c'est un écart."""
@@ -147,8 +148,9 @@ class _Releve:
                 "arrivee": self._fichiers(termines) if termines.exists() else {}}
 
 
-def relever(run) -> dict:
-    releve = _Releve(run)
+def relever(run, sans=()) -> dict:
+    """``sans`` : étapes du journal propres au nouveau moteur (avancement, questions)."""
+    releve = _Releve(run, sans)
     return {partie: getattr(releve, partie)() for partie in PARTIES}
 
 

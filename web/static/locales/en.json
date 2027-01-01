@@ -255,6 +255,8 @@
   "config.scan.log_retention_label": "Log retention (days)",
   "config.scan.max_concurrent_hint": "Number of jobs that can run in parallel. 1 = sequential (recommended).",
   "config.scan.max_concurrent_label": "Concurrent jobs",
+  "config.scan.episode_1": "Also upload episode 1 with a season 1",
+  "config.scan.episode_1_hint": "On: S01E01 is also uploaded on its own, in addition to season 1 or the complete series. Off: only the season is uploaded. An episode 1 you select by itself is always uploaded. Uploads already in the queue do not change.",
   "config.scan.recursive": "Recursive scan of source folder",
   "config.scan.recursive_hint": "If the source folder contains category sub-folders (e.g. Movies/, Series/), scan them too. Sorting folders (name without year, quality, season or team) are opened, including a collection with a bare name such as “Harry Potter”, film by film.",
   "config.scan.require_tag": "Require a followed team or your own",

@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-"""Envois incertains : la preuve et la mise en seed (``-verifier``), puis le dashboard."""
+"""Envois incertains : la preuve et la mise en seed (``-verifier``, par le moteur actuel et par
+le tronc du nouveau), puis le dashboard."""
 import json
 import subprocess
 import sys
@@ -24,7 +25,10 @@ _SECRETS = (banc.CLE_API, "cle_autre", "CLEBIDON", "pid_bidon")
 
 # ═══ La vraie CLI en mode -verifier ══════════════════════════════════════════
 
-def _verifier(base: Path, *, envoyeur="banc", cree=None, sur_le_tracker=True, taille=0,
+MOTEURS = {"actuel": banc.LANCEUR, "tronc": Path(__file__).with_name("lanceur_tronc.py")}
+
+
+def _verifier(base: Path, moteur, *, envoyeur="banc", cree=None, sur_le_tracker=True, taille=0,
               mode_tracker=None, panne_recherche=None, mode_qbit="ok", disque=None,
               pseudo_regle=None, second_compte=False, anonyme=None):
     """Une release déjà « envoyée » : archive locale, tracker garni, puis ``-verifier``."""
@@ -72,7 +76,7 @@ def _verifier(base: Path, *, envoyeur="banc", cree=None, sur_le_tracker=True, ta
                BANC_RAPPORT=str(base / "rapport.json"), BANC_PORTS=f"{tracker.port},{qbit.port}",
                BANC_DELAI=str(banc.DELAI_HTTP), U3D_RESULT_FILE=str(base / "journal.jsonl"))
     try:
-        proc = serveur_fork.lancer([banc.LANCEUR, "-verifier", fiche], env=env, cwd=base)
+        proc = serveur_fork.lancer([moteur, "-verifier", fiche], env=env, cwd=base)
     finally:
         tracker.fermer()
         qbit.fermer()
@@ -83,13 +87,13 @@ def _verifier(base: Path, *, envoyeur="banc", cree=None, sur_le_tracker=True, ta
     return tracker, qbit, proc, journal, fin
 
 
-@pytest.fixture(scope="module")
-def verification(tmp_path_factory):
+@pytest.fixture(scope="module", params=MOTEURS)
+def verification(request, tmp_path_factory):
     faits = {}
 
     def lancer(nom):
         if nom not in faits:
-            faits[nom] = _verifier(tmp_path_factory.mktemp(nom), **_CAS[nom][0])
+            faits[nom] = _verifier(tmp_path_factory.mktemp(nom), MOTEURS[request.param], **_CAS[nom][0])
         return faits[nom]
 
     return lancer

@@ -28,6 +28,10 @@ class EnvoiInterdit(RuntimeError):
     """Cet envoi ne doit pas partir ; le message dit pourquoi."""
 
 
+class DejaPartie(EnvoiInterdit):
+    """Un envoi précédent est parti, ou a pu partir : c'est lui qui compte."""
+
+
 def _charger_masquer():
     """Par son chemin : ``import common`` lirait la configuration."""
     chemin = Path(__file__).resolve().parents[2] / "common" / "resultat.py"
@@ -45,14 +49,14 @@ def propre(texte) -> str:
     return _LIENS_RE.sub("<lien>", _masquer(texte or ""))
 
 
-def _propres(valeur):
+def propres(valeur):
     """``propre()`` sur tous les textes d'une précision (liste ou dictionnaire compris)."""
     if isinstance(valeur, str):
         return propre(valeur)
     if isinstance(valeur, dict):
-        return {cle: _propres(v) for cle, v in valeur.items()}
+        return {cle: propres(v) for cle, v in valeur.items()}
     if isinstance(valeur, (list, tuple)):
-        return [_propres(v) for v in valeur]
+        return [propres(v) for v in valeur]
     return valeur
 
 
@@ -134,6 +138,12 @@ class Journal:
         release._noter("preparee")
         return release
 
+    def echec_avant_release(self, code) -> None:
+        """Le moteur s'arrête avant la moindre release : rien n'a pu être envoyé."""
+        if self._numero is None:
+            self.ecrire("fin", release=0, nom="", chemin="", resultat="erreur",
+                        detail=propre(f"arrêt avant tout envoi (code {code})"))
+
 
 class Release:
     """Une release suivie dans le journal, de sa préparation à son résultat."""
@@ -143,7 +153,7 @@ class Release:
         self._journal, self.numero = journal, numero
         self.nom, self.chemin = nom, os.path.abspath(chemin) if chemin else ""
         self.display_name, self.tmdb_id, self.tracker_id = display_name, tmdb_id, ""
-        self.envoi_parti = self._acceptee = False
+        self.envoi_parti = self.acceptee = False    # parti, ou peut-être ; acceptée par le tracker
         self.resultat = None
 
     def _noter(self, etape: str, **champs) -> bool:
@@ -157,7 +167,7 @@ class Release:
         if self.resultat is not None:
             raise EnvoiInterdit("résultat déjà rendu")
         if self.envoi_parti or self._journal.partie(self.chemin):
-            raise EnvoiInterdit("déjà envoyée, ou peut-être : à vérifier sur le tracker")
+            raise DejaPartie("déjà envoyée, ou peut-être : à vérifier sur le tracker")
         if not self._noter("envoi", nom_envoye=nom_envoye, tracker=propre(tracker), anonyme=anonyme,
                            archive=os.path.abspath(archive) if archive else ""):
             raise EnvoiInterdit("envoi impossible à noter dans le journal")
@@ -165,9 +175,9 @@ class Release:
 
     def en_ligne(self, tracker_id: str, **precisions) -> None:
         """Acceptée par le tracker. ``precisions`` : nom_enregistre, corrections."""
-        self.envoi_parti = self._acceptee = True
+        self.envoi_parti = self.acceptee = True
         self.tracker_id = str(tracker_id or "")
-        self._noter("en_ligne", **{c: _propres(v) for c, v in precisions.items() if v})
+        self._noter("en_ligne", **{c: propres(v) for c, v in precisions.items() if v})
 
     def progres(self, phase: str, pourcent: int) -> None:
         self._noter("progres", phase=phase, pourcent=pourcent)
@@ -181,7 +191,7 @@ class Release:
             raise ValueError(f"résultat inconnu : {resultat}")
         if self.resultat is not None:
             raise RuntimeError("résultat déjà rendu")
-        if rien_parti and (self._acceptee or resultat in ("incertain", "en_seed", "pas_en_seed")):
+        if rien_parti and (self.acceptee or resultat in ("incertain", "en_seed", "pas_en_seed")):
             raise ValueError(f"« {resultat} » veut dire qu'un envoi est parti, ou a pu partir")
         self.resultat = resultat
         if rien_parti:
@@ -189,4 +199,4 @@ class Release:
         if resultat == "incertain":
             precisions = {"a_reverifier": True, "attendre": 0, **precisions}
         self._noter("fin", resultat=resultat, detail=propre(detail), envoi_parti=self.envoi_parti,
-                    **{c: _propres(v) for c, v in precisions.items() if v or c in ("a_reverifier", "attendre")})
+                    **{c: propres(v) for c, v in precisions.items() if v or c in ("a_reverifier", "attendre")})

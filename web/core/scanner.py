@@ -311,6 +311,14 @@ def episode_upload_for_item(item: dict) -> str | None:
     return None
 
 
+def episode_a_part(item: dict) -> str | None:
+    """L'épisode que le job enverra à part : S01E01 avec une saison 1, sauf si l'utilisateur
+    n'en veut pas. La vidéo d'un dossier d'un seul épisode n'est pas concernée."""
+    if item.get("episode_1") is False and item.get("episode_num") is None:
+        return None
+    return item.get("episode_upload") or episode_upload_for_item(item)
+
+
 def _tag(n: str) -> str:
     return n.rsplit("-", 1)[-1] if "-" in n else ""
 

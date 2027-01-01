@@ -1,4 +1,5 @@
 """Job class, JobResultCollector, background scheduler thread."""
+import json
 import logging
 import os
 import pty
@@ -244,9 +245,9 @@ def _chemins_du_job(item: dict) -> set:
     """Tout ce que le job enverra : dossier, saisons et épisode S01E01 calculé."""
     chemins = [item.get("path"), *item.get("seasons", [])]
     if item.get("type") != "file":
-        from core.scanner import episode_upload_for_item
+        from core.scanner import episode_a_part
         try:
-            chemins.append(item.get("episode_upload") or episode_upload_for_item(item))
+            chemins.append(episode_a_part(item))
         except OSError as exc:
             _log.warning("Épisode du job introuvable : %s", exc)
     return {os.path.abspath(c) for c in chemins if c}
@@ -254,11 +255,11 @@ def _chemins_du_job(item: dict) -> set:
 
 def _commandes(item: dict, binaire: str, extra: list) -> "tuple[list, str | None]":
     """Les commandes d'envoi d'un item, et le dossier où lancer la première."""
-    from core.scanner import episode_upload_for_item
+    from core.scanner import episode_a_part
     t = item["type"]
     if t == "file":
         return [[binaire, "-u", item["path"]] + extra], None
-    ep = item.get("episode_upload") or episode_upload_for_item(item)
+    ep = episode_a_part(item)
     u = ([[binaire, "-u", ep] + extra] if ep else [])
     f = [[binaire, "-f", item["path"]] + extra]
     if t == "integrale":
@@ -276,6 +277,46 @@ def _commandes(item: dict, binaire: str, extra: list) -> "tuple[list, str | None
             return [[binaire, "-u", ep_full.name] + extra], str(ep_full.parent)
         return list(u) + f, None
     return f, None
+
+
+def choix_d_envoi(item: dict, cmd: list) -> dict:
+    """Ce que l'utilisateur a choisi pour cette commande, en variables ``U3D_*``."""
+    from core.conf import load_web_config
+    config = load_web_config()
+    env = {"U3D_DOUBLONS_CONFIRMES": ",".join(item.get("doublons_confirmes") or []),
+           # La CLI ne prend pas un dossier source pour un dossier de série
+           "U3D_SOURCE_FOLDERS": os.pathsep.join(filter(None, [
+               config.get("source_folder"), *(config.get("source_folder_bookmarks") or [])]))}
+    # Envoi automatique : la CLI renonce au lieu de poser une question
+    if item.get("auto"):
+        env["U3D_AUTO"] = "1"
+    custom_name = (item.get("custom_name") or "").strip()
+    # Only inject U3D_CUSTOM_RELEASE_NAME for the main -f <item_path> command.
+    # Sub-commands (-u S01E01 or -f season) must NOT inherit the integrale name.
+    is_main_folder_cmd = (
+        len(cmd) >= 3 and cmd[1] == "-f"
+        and os.path.normpath(cmd[-1]) == os.path.normpath(item.get("path", ""))
+    )
+    # Dossier d'un seul épisode : sa commande « -u » est l'envoi principal
+    seul = (item.get("type") == "season" and item.get("episode_num") is not None
+            and cmd[1:2] == ["-u"])
+    if custom_name and (item.get("type") == "file" or is_main_folder_cmd or seul):
+        env["U3D_CUSTOM_RELEASE_NAME"] = custom_name
+    if item.get("sub_custom_names"):
+        env["U3D_CUSTOM_NAME_MAP"] = json.dumps(item["sub_custom_names"])
+    # Noms validés dans la fenêtre : seuls eux passent malgré un doute
+    if item.get("noms_confirmes"):
+        env["U3D_NOMS_CONFIRMES"] = json.dumps(item["noms_confirmes"])
+    tmdb_origin = (item.get("tmdb_origin") or "").strip()
+    if tmdb_origin:
+        env["U3D_TMDB_ORIGIN"] = tmdb_origin
+    tmdb_id = item.get("tmdb_id") or 0
+    if isinstance(tmdb_id, (int, float)) and int(tmdb_id) > 0:
+        env["U3D_TMDB_ID"] = str(int(tmdb_id))
+    # Film d'une collection : film ou série comme la fiche confirmée
+    if item.get("tmdb_genre") in ("movie", "tv"):
+        env["U3D_TMDB_GENRE"] = item["tmdb_genre"]
+    return env
 
 
 def chemins_envoyes(item: dict) -> list:
@@ -543,49 +584,12 @@ class Job:
             return 1
         proc = None
         try:
+            auto = bool(self.item.get("auto"))
             env = {**os.environ, "TERM": "xterm-256color", "FORCE_COLOR": "0",
                    "U3D_RESULT_FILE": str(resultats.chemin(self.id)),
-                   "U3D_RESULT_RUN": str(rang),
-                   "U3D_DOUBLONS_CONFIRMES": ",".join(self.item.get("doublons_confirmes") or [])}
-            # Envoi automatique : la CLI renonce au lieu de poser une question
-            auto = bool(self.item.get("auto"))
+                   "U3D_RESULT_RUN": str(rang)}
             env.pop("U3D_AUTO", None)
-            if auto:
-                env["U3D_AUTO"] = "1"
-            # La CLI ne prend pas un dossier source pour un dossier de série
-            from core.conf import load_web_config
-            config = load_web_config()
-            env["U3D_SOURCE_FOLDERS"] = os.pathsep.join(filter(None, [
-                config.get("source_folder"), *(config.get("source_folder_bookmarks") or [])]))
-            custom_name = (self.item.get("custom_name") or "").strip()
-            # Only inject U3D_CUSTOM_RELEASE_NAME for the main -f <item_path> command.
-            # Sub-commands (-u S01E01 or -f season) must NOT inherit the integrale name.
-            is_main_folder_cmd = (
-                len(cmd) >= 3 and cmd[1] == "-f"
-                and os.path.normpath(cmd[-1]) == os.path.normpath(self.item.get("path", ""))
-            )
-            # Dossier d'un seul épisode : sa commande « -u » est l'envoi principal
-            seul = (self.item.get("type") == "season" and self.item.get("episode_num") is not None
-                    and cmd[1:2] == ["-u"])
-            if custom_name and (self.item.get("type") == "file" or is_main_folder_cmd or seul):
-                env["U3D_CUSTOM_RELEASE_NAME"] = custom_name
-            sub_custom_names = self.item.get("sub_custom_names") or {}
-            if sub_custom_names:
-                import json as _json_env
-                env["U3D_CUSTOM_NAME_MAP"] = _json_env.dumps(sub_custom_names)
-            # Noms validés dans la fenêtre : seuls eux passent malgré un doute
-            if self.item.get("noms_confirmes"):
-                import json as _json_env
-                env["U3D_NOMS_CONFIRMES"] = _json_env.dumps(self.item["noms_confirmes"])
-            tmdb_origin = (self.item.get("tmdb_origin") or "").strip()
-            if tmdb_origin:
-                env["U3D_TMDB_ORIGIN"] = tmdb_origin
-            tmdb_id_val = self.item.get("tmdb_id") or 0
-            if isinstance(tmdb_id_val, (int, float)) and int(tmdb_id_val) > 0:
-                env["U3D_TMDB_ID"] = str(int(tmdb_id_val))
-            # Film d'une collection : film ou série comme la fiche confirmée
-            if self.item.get("tmdb_genre") in ("movie", "tv"):
-                env["U3D_TMDB_GENRE"] = self.item["tmdb_genre"]
+            env.update(choix_d_envoi(self.item, cmd))
             with self._etat:  # une annulation voit le processus, ou l'empêche
                 if not self._annule:
                     self.runs[rang] = cible

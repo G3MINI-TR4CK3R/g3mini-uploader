@@ -9,6 +9,8 @@ est laissée, jamais envoyée au hasard.
 import itertools
 import json
 
+from moteur.tronc.journal import propres
+
 
 class SansReponse(BaseException):
     """Pas une ``Exception`` : aucun ``except Exception`` ne doit la retenir et laisser
@@ -26,7 +28,7 @@ class Questions:
             raise SansReponse(code)
         numero = next(self._numeros)
         if not self._journal.ecrire("question", release=release.numero, question=numero,
-                                    code=code, choix=choix, **precisions):
+                                    code=code, choix=choix, **propres(precisions)):
             raise SansReponse(code)
         for ligne in iter(self._entree.readline, ""):
             try:

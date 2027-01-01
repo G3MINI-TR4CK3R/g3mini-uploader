@@ -12,7 +12,7 @@ import time
 from datetime import datetime
 
 from core import envoi, numeros, serie
-from core.conf import _module_cli, load_web_config, tags_d_analyse
+from core.conf import _module_cli, episode_1_voulu, load_web_config, tags_d_analyse
 from core.fluide import disque, souffler
 
 _log   = logging.getLogger("core.autoscan")
@@ -164,7 +164,9 @@ def _do_scan() -> None:
         arretee = serie.arretee()
         pending = _jamais_tentes([i for i in items_result if i.get("status") == "pending"])
         connues, suivis = envoi.equipes_suivies(), []
+        avec_episode_1 = episode_1_voulu()
         for item in pending:
+            item = {**item, "episode_1": avec_episode_1}
             if envoi.toutes_suivies(item, envoi.equipes_envoyees(item), connues):
                 suivis.append(item)
             souffler()
@@ -241,7 +243,9 @@ def _do_scan() -> None:
                         else:
                             _juger(candidat, empreintes, _REPOS_S if libre is None else _JUGE_S)
                         continue
-                jobs = [Job({**u, "auto": True}, u3d_bin, False)
+                # Décoché pendant la vague : l'épisode 1 ne part plus
+                jobs = [Job({**u, "auto": True, "episode_1": u.get("episode_1", True) and episode_1_voulu()},
+                            u3d_bin, False)
                         for u in a_creer if u["id"] in a_envoyer]
                 avant, total = lances, sum(len(j._commands()) for j in jobs)
                 for job in jobs:
@@ -367,7 +371,8 @@ def _pretes(pending: list, vaut, analyses) -> "tuple[list, dict]":
     def regarder(items):
         for item in items:
             chemin = item["path"]
-            lus[chemin] = disque(_lire, stabilite.lire, chemin, item.get("episode_upload"))
+            lus[chemin] = disque(_lire, stabilite.lire, chemin,
+                                 item.get("episode_1") is not False and item.get("episode_upload"))
             raisons[chemin] = _suivi.observer(chemin, lus[chemin])
 
     def a_attendre():

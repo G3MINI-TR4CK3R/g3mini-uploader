@@ -24,6 +24,7 @@ async function loadSettings() {
   setVal("src-source_folder",       web.source_folder || "");
   setChk("src-confirm_mode",        !!web.confirm_mode);
   setChk("src-recursive_scan",      !!web.recursive_scan);
+  setChk("src-envoi_episode_1",     web.envoi_episode_1 !== false);
   setVal("src-duplicate_ask_pct",        web.duplicate_ask_pct ?? 0);
   setVal("src-duplicate_cache_ttl_sec",  web.duplicate_cache_ttl_sec ?? 0);
   setVal("src-max_concurrent_jobs",      web.max_concurrent_jobs ?? 1);
@@ -326,6 +327,7 @@ async function saveSettings() {
     source_folder: getVal("src-source_folder"),
     confirm_mode:  getChk("src-confirm_mode"),
     recursive_scan: getChk("src-recursive_scan"),
+    envoi_episode_1: getChk("src-envoi_episode_1"),
     duplicate_ask_pct:        parseFloat(getVal("src-duplicate_ask_pct") || "0") || 0,
     duplicate_cache_ttl_sec:  Math.max(0, parseInt(getVal("src-duplicate_cache_ttl_sec") || "0", 10) || 0),
     max_concurrent_jobs:      Math.max(1, parseInt(getVal("src-max_concurrent_jobs") || "1", 10) || 1),
