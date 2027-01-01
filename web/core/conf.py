@@ -4,6 +4,7 @@ import importlib.util
 import json
 import logging
 import os
+import re
 import sys
 import threading
 import time
@@ -334,6 +335,10 @@ def fusionner_unit3dbot(actuelle: dict, entrante: dict) -> dict:
 _enregistrements = 0   # de la configuration de la CLI, depuis le démarrage
 _cli_a_jour = 0        # le dernier que les modules de la CLI ont reçu
 _cli_verrou = threading.Lock()
+
+
+# Réglage refusé par la CLI au démarrage (common/settings.py)
+CHAMP_REFUSE = re.compile(r"(?:Please fix (?:the )?'|(?:Invalid URL|No PID) value for )(\w+)", re.IGNORECASE)
 
 
 def charger_cli() -> None:

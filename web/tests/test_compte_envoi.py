@@ -34,11 +34,6 @@ class DeuxComptes(banc.FauxTracker):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.comptes = {banc.CLE_API: "principal", SECOND[1]: "second"}
-        self.cles_envoi = []
-
-    def post(self, req):
-        self.cles_envoi.append(self._cle(req))
-        super().post(req)
 
 
 @pytest.fixture

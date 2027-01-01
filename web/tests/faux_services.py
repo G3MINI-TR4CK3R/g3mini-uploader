@@ -51,6 +51,14 @@ def infohash(torrent: bytes) -> str:
     return hashlib.sha1(bencode2.bencode(info)).hexdigest()
 
 
+def _parties(content_type: str, corps: bytes) -> list:
+    """(champ, nom de fichier ou None) de chaque partie du formulaire, dans l'ordre."""
+    message = BytesParser(policy=HTTP).parsebytes(
+        b"Content-Type: " + content_type.encode() + b"\r\n\r\n" + corps)
+    return [(p.get_param("name", header="content-disposition"), p.get_filename())
+            for p in message.iter_parts()]
+
+
 def _multipart(content_type: str, corps: bytes):
     """Champs du formulaire, et contenus des parties envoyées comme fichiers.
 
@@ -130,7 +138,11 @@ class FauxTracker(_Serveur):
     ``500_429`` (500, puis la recherche répond 429), ``dl429`` (429 au téléchargement).
     Envoi rejeté encore : ``banni`` (200 sans « success »), ``contenu`` (409),
     ``redirection`` (302), ``maintenance`` et ``maintenance_html`` (503).
-    ``corrige`` : accepté sous un nom corrigé.
+    ``corrige`` : accepté sous un nom corrigé. ``illisible`` : enregistré, mais la
+    réponse 200 est une page web.
+    ``429_delai`` : comme ``429``, avec l'attente demandée par le tracker.
+    ``cle_refusee`` : 401 à toute demande, dès l'accueil.
+    ``journal`` : journal du moteur, relu à chaque envoi reçu (``notes_avant_envoi``).
     ``comptes`` : {clé d'API: pseudo}. ``panne_recherche`` : (code, en-têtes).
     ``ferme`` : le tracker cesse d'écouter après le test d'accueil.
     """
@@ -148,9 +160,15 @@ class FauxTracker(_Serveur):
         self.comptes = {CLE_API: "banc"}
         self.panne_recherche = None
         self.posts = []       # chemin de chaque POST reçu
+        self.cles_envoi = []  # clé d'API de chaque POST, même rejeté
         self.cles_dans_l_adresse = []
         self.acces = []       # (« recherche », « compte » ou « torrent », clé)
         self.noms_cherches = []
+        self.lectures = set()  # (genre, clé) de toutes les lectures, accueil compris
+        self.parties = []     # (champ, nom de fichier) de chaque formulaire
+        self.cle_refusee = False
+        self.journal = None
+        self.notes_avant_envoi = []  # étapes déjà dans le journal, à chaque envoi reçu
         self.panne_lecture = None   # (code, en-têtes) sur GET /api/torrents/{id}
         self.enveloppe = False      # réponse de lecture sous « data »
         self.sans_fichiers = False  # la recherche ne donne pas attributes.files
@@ -227,6 +245,12 @@ class FauxTracker(_Serveur):
         chemin = urlsplit(req.path)
         criteres = parse_qs(chemin.query)
         cle = self._cle(req)
+        genre = ("recherche" if "name" in criteres else "accueil" if chemin.path.endswith("/filter")
+                 else "torrent" if "/download/" in chemin.path else chemin.path)
+        self.lectures.add((genre, cle))
+        if self.cle_refusee:
+            self.recherches += genre in ("recherche", "accueil")
+            return req.repondre(401, {"message": "Unauthenticated."})
         if chemin.path == "/api/user":
             self.acces.append(("compte", cle))
             if cle not in self.comptes:
@@ -301,6 +325,12 @@ class FauxTracker(_Serveur):
         if adresse.path != "/api/torrents/upload":
             return req.repondre(404, {"message": "Not Found"})
         cle = self._cle(req)
+        self.cles_envoi.append(cle)
+        self.parties.append(_parties(req.headers["Content-Type"], corps)
+                            if req.headers.get("Content-Type") else [])
+        if self.journal:
+            lignes = self.journal.read_text().splitlines() if self.journal.exists() else []
+            self.notes_avant_envoi.append([json.loads(ligne)["etape"] for ligne in lignes])
         if cle not in self.comptes:
             return req.repondre(401, {"message": "Unauthenticated."})
         champs, _ = _multipart(req.headers["Content-Type"], corps)
@@ -325,7 +355,7 @@ class FauxTracker(_Serveur):
                 "maintenance": (503, {"message": "Service Unavailable"}),
                 "maintenance_html": (503, "<html>Maintenance</html>"),
             }
-            if mode in ("type_id", "nom_pris", "401", "429", "corrige", *autres):
+            if mode in ("type_id", "nom_pris", "401", "429", "429_delai", "corrige", *autres):
                 self.pannes_servies.append(mode)
             if mode in autres:
                 entetes = [("Location", f"{self.url}/login")] if mode == "redirection" else []
@@ -334,6 +364,8 @@ class FauxTracker(_Serveur):
                 return req.repondre(401, {"message": "Unauthenticated."})
             if mode == "429":
                 return req.repondre(429, {"message": "Too Many Attempts."})
+            if mode == "429_delai":
+                return req.repondre(429, {"message": "Too Many Attempts."}, entetes=[("Retry-After", "120")])
             if mode == "type_id":
                 return refus("type_id", "The selected type id is invalid.")
             if mode == "nom_pris" and not any(r["nom"] == nom for r in self._toutes()):
@@ -352,6 +384,9 @@ class FauxTracker(_Serveur):
         if mode in ("500", "500_invisible", "500_tard", "500_429"):
             self.pannes_servies.append(mode)
             return req.repondre(500, {"message": "Server Error"})
+        if mode == "illisible":
+            self.pannes_servies.append(mode)
+            return req.repondre(200, "<html><body>Bienvenue</body></html>", "text/html")
         corrige = {}
         if mode == "corrige":
             corrige = {"original_name": nom, "name": f"{nom}.Corrige",
@@ -380,6 +415,7 @@ class FauxQbit(_Serveur):
         self.ajouts = []
         self.coupures = 0
         self.appels = []      # (chemin d'API, champs texte) dans l'ordre
+        self.demandes = []    # tout ce qui peut changer le client, avec tous ses champs
         self.aveugle = False
         self.lenteur = 2      # consultations avant que la vérification commence
         self.ignore_arret = False
@@ -445,6 +481,10 @@ class FauxQbit(_Serveur):
         self.appels.append((chemin, {
             cle: texte(cle) for cle in ("paused", "stopped", "contentLayout", "useDownloadPath",
                                         "hashes", "savepath") if cle in champs}))
+
+        if chemin.startswith("torrents/") and chemin not in ("torrents/info", "torrents/properties"):
+            self.demandes.append((chemin, {
+                c: texte(c) for c, v in champs.items() if v not in fichiers}))
 
         def vises():
             voulus = texte("hashes").split("|")
@@ -653,7 +693,8 @@ def lancer_cli(base: Path, reperes, *, option="-scan", pannes=None, mode_qbit="o
                tmdb_exit="", etat=None, dossier=None, preferences=None, deja=(),
                saisie="", archives=None, options=(), panne_cli="", ferme=False,
                client=None, variables=None, preparer=None, cible=None, depuis=None,
-               envoi_attendu=True, equipe=None) -> Lancement:
+               envoi_attendu=True, equipe=None, moteur=LANCEUR, comptes=None,
+               faux_client=None, cle_refusee=False) -> Lancement:
     """Lance la CLI sur un fichier (``-u``) ou un dossier (``-f``, ``-scan``, ``-watcher``).
 
     ``dossier`` : les fichiers sont rangés dans ce sous-dossier, visé par la CLI.
@@ -661,6 +702,10 @@ def lancer_cli(base: Path, reperes, *, option="-scan", pannes=None, mode_qbit="o
     .torrent archivés. ``panne_cli`` : « point:repère » (voir ``lanceur_cli.py``).
     ``preparer(medias, config)`` : fichiers propres au scénario. ``cible`` (relative à
     ``medias``) et ``depuis`` (dossier de travail, idem) remplacent le chemin visé.
+    ``moteur`` : script lancé, avec les arguments et variables de ``lanceur_cli.py``.
+    ``comptes`` : clés d'API acceptées, en plus de la principale ({clé: pseudo}).
+    ``faux_client`` : classe de ``faux_clients.py`` à la place de qBittorrent.
+    ``cle_refusee`` : voir ``FauxTracker``.
     """
     medias = base / "medias"
     medias.mkdir(parents=True)
@@ -681,13 +726,21 @@ def lancer_cli(base: Path, reperes, *, option="-scan", pannes=None, mode_qbit="o
         cibles.append(str(base / "termines"))
 
     tracker = FauxTracker(pannes, ferme)
+    tracker.comptes.update(comptes or {})
+    tracker.cle_refusee = cle_refusee
+    if (variables or {}).get("U3D_RESULT_FILE"):
+        tracker.journal = Path(variables["U3D_RESULT_FILE"])
     for repere in deja:
         nom = nom_release(repere)
         envoye = {b"info": {b"name": f"{nom}.mkv".encode(), b"length": len(repere) * 8192,
                             b"piece length": 16384, b"pieces": bytes(20)}}
         tracker.deja_presentes.append(tracker._nouvelle(nom, bencode2.bencode(envoye), "1"))
-    qbit = (QbitInjoignable() if mode_qbit == "injoignable"
-            else FauxQbit(tracker, mode_qbit, etat))
+    if faux_client:
+        qbit = faux_client()
+        client = {**(client or {}), **qbit.reglages}
+    else:
+        qbit = (QbitInjoignable() if mode_qbit == "injoignable"
+                else FauxQbit(tracker, mode_qbit, etat))
     try:
         config = base / "config"
         ecrire_config(config, tracker.url, qbit.port, preferences, client, equipe=equipe)
@@ -711,7 +764,7 @@ def lancer_cli(base: Path, reperes, *, option="-scan", pannes=None, mode_qbit="o
         )
         try:
             proc = serveur_fork.lancer(
-                [LANCEUR, option, *cibles, *options], env=env,
+                [moteur, option, *cibles, *options], env=env,
                 cwd=medias / depuis if depuis is not None else base, saisie=saisie,
             )
         except subprocess.TimeoutExpired as exc:

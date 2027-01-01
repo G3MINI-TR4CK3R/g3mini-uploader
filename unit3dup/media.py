@@ -14,6 +14,21 @@ _VIDEOS = (".mkv", ".mp4", ".m4v", ".avi", ".mov", ".wmv", ".mpg", ".mpeg", ".ts
 # Programme d'un jeu : un seul suffit, ses scènes vidéo peuvent être plus grosses que lui
 _JEUX = (".exe", ".msi", ".dll", ".pkg", ".nsp", ".nsz", ".xci", ".apk", ".ipa", ".dmg", ".sh", ".x86", ".x86_64",
          "eboot.bin")
+_LIVRES = (".pdf", ".epub")
+# Une archive ou un programme seul : envoyable s'il serait classé jeu, et non film par défaut
+_ARCHIVES = (".rar", ".zip", ".7z", ".tar", ".gz", ".iso", ".exe", ".msi", ".pkg", ".nsp", ".nsz", ".xci", ".apk",
+             ".ipa", ".dmg", ".sh", ".bin")
+
+
+def est_une_release(chemin: str) -> bool:
+    """Ce fichier seul est-il une vidéo, un livre ou un jeu, et non ce qui accompagne une vidéo ?"""
+    nom = chemin.lower()
+    if nom.endswith(_VIDEOS + _LIVRES):
+        return True
+    if not nom.endswith(_ARCHIVES):
+        return False
+    media = Media(folder=os.path.dirname(chemin), subfolder=os.path.basename(chemin))
+    return media.category == System.category_list[System.GAME]
 
 
 def est_une_video(chemin: str) -> bool:

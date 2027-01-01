@@ -407,7 +407,7 @@ def test_le_watcher_ne_reprend_pas_en_boucle(tmp_path, monkeypatch):
     monkeypatch.setattr(stabilite, "ATTENTE", 0)
     monkeypatch.setattr(Bot, "_telechargements_incomplets", staticmethod(set))
     monkeypatch.setattr(Bot, "run", run)
-    monkeypatch.setattr(Bot, "_cleanup_orphaned_nfo_files", fin_de_cycle)
+    monkeypatch.setattr(Bot, "_attendre", fin_de_cycle)
     Bot(path=str(dossier), cli=argparse.Namespace(), trackers_name_list=[]).watcher(
         0, str(dossier), str(tmp_path / "fini"))
     assert len(passages) == 1 and (dossier / "Film.mkv").is_file()

@@ -252,7 +252,7 @@ def test_installation_neuve_c_est_la_cle_qui_manque(tmp_path):
 
 def test_chaque_code_a_son_texte():
     import re
-    source = (WEB / "core" / "checker.py").read_text(encoding="utf-8")
+    source = (WEB / "core" / "checker.py").read_text(encoding="utf-8").split("def _check_tracker")[1]
     codes = set(re.findall(r'rendre\("\w+", "(\w+)"', source))
     assert len(codes) == 8
     for fichier in (WEB / "static" / "locales").glob("*.json"):

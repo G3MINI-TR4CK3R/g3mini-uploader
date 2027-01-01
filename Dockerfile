@@ -7,7 +7,7 @@ ENV PYTHONUNBUFFERED=1 \
     HOME=/tmp/unit3dup \
     U3D_WEB_HOST=0.0.0.0 \
     U3D_WEB_PORT=5000 \
-    U3D_VERSION="1.0.0"
+    U3D_VERSION="1.0.1"
 
 WORKDIR /app
 
@@ -39,6 +39,7 @@ RUN pip install --upgrade pip && \
 
 # ── Code source (invalidé à chaque changement de code, pas de pip) ────────────
 COPY common    ./common
+COPY moteur    ./moteur
 COPY unit3dup  ./unit3dup
 COPY view      ./view
 COPY web       ./web

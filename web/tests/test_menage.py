@@ -17,7 +17,7 @@ _IMPORTS = {"pillow": "PIL", "qbittorrent-api": "qbittorrentapi", "transmission-
 
 
 def _importes():
-    for dossier in ("common", "unit3dup", "view", "web/core", "web/routes"):
+    for dossier in ("common", "moteur", "unit3dup", "view", "web/core", "web/routes"):
         for fichier in (RACINE / dossier).rglob("*.py"):
             for n in ast.walk(ast.parse(fichier.read_text("utf-8"))):
                 if isinstance(n, ast.Import):
@@ -28,7 +28,7 @@ def _importes():
 
 def test_chaque_module_du_projet_importe_existe():
     absents = {f"{f.relative_to(RACINE)} : {m}" for f, m in _importes()
-               if m.split(".")[0] in ("common", "unit3dup", "view")
+               if m.split(".")[0] in ("common", "moteur", "unit3dup", "view")
                and not (RACINE / m.replace(".", "/")).is_dir()
                and not (RACINE / (m.replace(".", "/") + ".py")).is_file()}
     assert absents == set()

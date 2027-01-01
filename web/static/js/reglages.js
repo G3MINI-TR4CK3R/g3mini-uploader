@@ -10,6 +10,7 @@ const REGLAGES = {
   adresse:       '[data-path="TRACKER_CONFIG.Gemini_URL"]',
   cle:           '[data-path="TRACKER_CONFIG.Gemini_APIKEY"]',
   cle_refusee:   '[data-path="TRACKER_CONFIG.Gemini_APIKEY"]',   // même champ, autre libellé
+  config:        '[data-path="TRACKER_CONFIG.Gemini_APIKEY"]',   // rien n'est encore réglé
   passkey:       '[data-path="TRACKER_CONFIG.Gemini_PID"]',
   pseudo:        '[data-path="TRACKER_CONFIG.Gemini_USERNAME"]',
   tmdb:          '[data-path="TRACKER_CONFIG.TMDB_APIKEY"]',
@@ -26,7 +27,7 @@ const REGLAGES = {
 // Codes d'erreur ou de refus → réglage à ouvrir
 const REGLAGE_DU_MOTIF = { cle: "cle_refusee", categorie: "adresse", inattendu: "adresse" };
 const REGLAGE_DU_CLIENT = { url: "adresse", client_autre: "client", injoignable: "client", cle: "cle_refusee" };
-const REGLAGE_DU_SERVICE = { source: "dossier", torrent: "client", tmdb: "tmdb" };
+const REGLAGE_DU_SERVICE = { source: "dossier", torrent: "client", tmdb: "tmdb", config: "config" };
 
 /** Lien (HTML) vers le champ ; vide si ce réglage n'est pas connu. */
 function lienReglage(nom, classe = "btn btn-sm btn-primary py-0") {

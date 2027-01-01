@@ -9,7 +9,7 @@ Ce que le filet ne couvre pas :
 - la remise en seed d'une release déjà sur le tracker (PR 5) : son interface
   n'existe pas encore ;
 - le redémarrage du dashboard et la reprise de la file (PR 3) ;
-- les clients Transmission et rTorrent ;
+- les clients Transmission et rTorrent (voir ``test_comparer_moteurs.py``) ;
 - le mode ``-reseed``.
 """
 import http.client
@@ -569,6 +569,13 @@ def test_watcher_ne_deplace_que_les_releases_en_seed(lancement):
     run = lancement("watcher")
     assert _deplacees(run) == [A, C]
     assert (run.medias / f"{banc.nom_release(B)}.mkv").exists()
+
+
+def test_watcher_n_envoie_pas_les_nfo(lancement):
+    """Chaque vidéo a son « .nfo » à côté, qui partait à son tour comme un film."""
+    run = lancement("watcher")
+    assert [run.tracker.nb_envois(r) for r in LOT] == [1, 1, 1] and len(run.tracker.envois) == 3
+    assert len(list(run.medias.glob("*.nfo"))) == 3
 
 
 def test_watcher_dit_a_qbittorrent_ou_est_la_release(lancement):

@@ -10,7 +10,7 @@ import requests
 from rich.markup import escape
 
 from unit3dup import completude, config_settings
-from unit3dup.media import Media
+from unit3dup.media import Media, est_une_release
 from unit3dup.media_manager.ContentManager import ContentManager
 from unit3dup.media_manager.TorrentManager import TorrentManager
 from unit3dup.media_manager.lot import description, reouvrir_stdin
@@ -18,7 +18,6 @@ from unit3dup.media_manager.lot import description, reouvrir_stdin
 from common import stabilite
 from common.dossiers import REFUS, chemin_regle, refus_watcher
 from common.torrent_clients import _qbittorrent_api_client
-from common.utility import ManageTitles
 from common.resultat import ArretUtilisateur, Resultat, masquer
 
 from view import custom_console
@@ -142,6 +141,7 @@ class Bot:
             destination_path = str(chemin_regle(destination_path))
 
             a_confirmer = set()     # laissées sur place, sans les reprendre à chaque cycle
+            laisses = set()         # ce qui n'est pas une release, déjà dit
             suivi = stabilite.Suivi(stabilite.ATTENTE)
             seulement = None        # passage avancé : seules ces entrées, pas prêtes au précédent
             prochain = 0.0          # prochain passage complet
@@ -166,10 +166,18 @@ class Bot:
                     )
 
                     suivi.garder(map(str, entries))
+                    laisses.intersection_update(entries)
                     incomplets = None
                     for src in entries:
                         if (not src.exists() or src in a_confirmer
                                 or seulement is not None and src not in seulement):
+                            continue
+
+                        # Un « .nfo » ou une image partirait en ligne comme un film
+                        if self._a_laisser(src):
+                            if src not in laisses:
+                                laisses.add(src)
+                                self._ligne("Laissé sur place, ni vidéo, ni livre, ni jeu", src)
                             continue
 
                         lu = stabilite.lire(str(src))
@@ -238,9 +246,6 @@ class Bot:
                                 f"[Watcher] Upload succeeded but move failed, leaving in place -> {src}"
                             )
                 
-                # Nettoyer les fichiers .nfo isolés dans le dossier watcher après avoir traité tous les fichiers du cycle
-                self._cleanup_orphaned_nfo_files(watcher_path)
-
                 # Attendre avant le prochain cycle
                 print()
                 # Une release qui vient d'arriver n'attend pas tout l'intervalle
@@ -252,13 +257,7 @@ class Bot:
                 seulement = None
                 if attendues and bientot < end_time:
                     end_time, seulement = bientot, attendues
-                # Counter
-                while time.perf_counter() < end_time:
-                    remaining_time = end_time - time.perf_counter()
-                    custom_console.bot_counter_log(
-                        f"WATCHDOG: {remaining_time:.1f} seconds Ctrl-c to Exit "
-                    )
-                    time.sleep(0.01)
+                self._attendre(end_time)
                 print()
 
         except KeyboardInterrupt:
@@ -294,10 +293,24 @@ class Bot:
             return {"raison": completude.A_VERIFIER}
 
     @staticmethod
-    def _pas_prise(code: str, texte: str, src: Path) -> None:
-        """Sur une seule ligne, même longue : le dashboard y lit la raison."""
-        custom_console.print(escape(masquer(f"[Watcher] Pas encore prête ({code}) : {texte} -> {src}")),
-                             soft_wrap=True, highlight=False)
+    def _attendre(fin: float) -> None:
+        while time.perf_counter() < fin:
+            custom_console.bot_counter_log(
+                f"WATCHDOG: {fin - time.perf_counter():.1f} seconds Ctrl-c to Exit ")
+            time.sleep(0.01)
+
+    @staticmethod
+    def _a_laisser(src: Path) -> bool:
+        """Un fichier qui accompagne une vidéo, ou que rien ne permet de reconnaître."""
+        return not (src.is_dir() or src.name.lower().endswith(stabilite.PARTIELS) or est_une_release(str(src)))
+
+    @staticmethod
+    def _ligne(texte: str, src: Path) -> None:
+        """Sur une seule ligne, même longue : le dashboard la lit."""
+        custom_console.print(escape(masquer(f"[Watcher] {texte} -> {src}")), soft_wrap=True, highlight=False)
+
+    def _pas_prise(self, code: str, texte: str, src: Path) -> None:
+        self._ligne(f"Pas encore prête ({code}) : {texte}", src)
 
     @staticmethod
     def _telechargements_incomplets() -> set:
@@ -366,43 +379,3 @@ class Bot:
         except Exception as exc:
             custom_console.bot_warning_log(
                 f"[Watcher] qBittorrent n'a pas pris le nouvel emplacement ({type(exc).__name__}) -> {arrivee}")
-
-    def _cleanup_orphaned_nfo_files(self, watcher_path: str) -> None:
-        """
-        Supprime uniquement les fichiers .nfo isolés à la RACINE du dossier watcher.
-        Ces fichiers sont ceux générés par le script lors de l'upload.
-        NE supprime PAS les fichiers .nfo dans les sous-dossiers (ceux qui étaient là avant).
-        """
-        try:
-            if not os.path.exists(watcher_path) or not os.path.isdir(watcher_path):
-                return
-            
-            # Vérifier UNIQUEMENT à la racine du watcher_path, pas récursivement
-            files = os.listdir(watcher_path)
-            
-            # Chercher les fichiers .nfo à la racine
-            nfo_files = [f for f in files if f.lower().endswith('.nfo') and os.path.isfile(os.path.join(watcher_path, f))]
-            
-            if not nfo_files:
-                return
-            
-            # Vérifier s'il y a des fichiers vidéo à la racine
-            video_files = [f for f in files if ManageTitles.filter_ext(f) and os.path.isfile(os.path.join(watcher_path, f))]
-            
-            # Si pas de fichiers vidéo à la racine mais des fichiers .nfo, supprimer les .nfo
-            # (ce sont ceux générés par le script)
-            if not video_files and nfo_files:
-                for nfo_file in nfo_files:
-                    nfo_path = os.path.join(watcher_path, nfo_file)
-                    try:
-                        os.remove(nfo_path)
-                        custom_console.bot_log(
-                            f"[Watcher] Deleted orphaned NFO file at root: {nfo_path}"
-                        )
-                    except Exception as e:
-                        custom_console.bot_warning_log(
-                            f"[Watcher] Failed to delete orphaned NFO '{nfo_path}': {e}"
-                        )
-        
-        except Exception as e:
-            custom_console.bot_warning_log(f"[Watcher] Error cleaning up orphaned NFO files: {e}")

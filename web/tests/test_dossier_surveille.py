@@ -224,12 +224,14 @@ _FAUSSE_CLI = """
     import unit3dup.__main__ as principal
     bot.stabilite.ATTENTE = 0       # voir test_fichiers_stables
 
-    envois, cycles = [], []
+    envois, cycles, dossiers = [], [], []
+    refus = bot.refus_watcher
+    bot.refus_watcher = lambda surveille, fini: dossiers.append(str(surveille)) or refus(surveille, fini)
     bot.Bot.run = lambda self: envois.append(self.path) or False
-    def fin(self, dossier):
-        cycles.append(dossier)
+    def fin(self, jusqu_a):
+        cycles.append(dossiers[-1])
         raise KeyboardInterrupt
-    bot.Bot._cleanup_orphaned_nfo_files = fin
+    bot.Bot._attendre = fin
 
     class Faux:
         def __init__(self, *a, **k): pass
@@ -265,6 +267,77 @@ def test_service_docker_sans_argument_ni_reglage(tmp_path):
     """``unit3dup -watcher`` seul : les deux dossiers par défaut de la configuration."""
     r = _python(tmp_path, _FAUSSE_CLI)
     assert r == {"code": 0, "envois": [], "cycles": [str(tmp_path / "config" / "watcher_path")]}
+
+
+# ── Fichiers seuls à la racine ───────────────────────────────────────────────
+
+# Trois passages ; « REFUSEE » n'est pas mise en ligne, « COPIE » grossit sans arrêt
+_PASSAGES = """
+    import argparse, json, sys
+    from pathlib import Path
+    from types import SimpleNamespace
+    from common.resultat import Resultat
+    from unit3dup import bot
+
+    bot.stabilite.ATTENTE = 0
+    racine, fini = map(Path, sys.argv[1:])
+    envois, tours = [], []
+
+    def run(self):
+        nom = Path(self.path).name
+        envois.append(nom)
+        if "REFUSEE" in nom:
+            return False
+        self.resultats = [SimpleNamespace(resultat=Resultat.EN_SEED, voulu=False, info_hash="")]
+        return True
+
+    lire = bot.stabilite.lire
+    bot.stabilite.lire = lambda c: (None, bot.stabilite.COPIE) if "COPIE" in c else lire(c)
+
+    def fin(jusqu_a):
+        tours.append(1)
+        if len(tours) == 3:
+            raise KeyboardInterrupt
+
+    bot.Bot.run, bot.Bot._attendre = run, staticmethod(fin)
+    bot.Bot._telechargements_incomplets = staticmethod(set)
+    bot.Bot._saison_retenue = staticmethod(lambda chemin: None)
+    dit = []
+    bot.custom_console.print = lambda texte, **k: dit.append(str(texte))
+    bot.Bot(path=str(racine), cli=argparse.Namespace(), trackers_name_list=[]).watcher(0, str(racine), str(fini))
+    print()
+    print(json.dumps({"envois": envois, "laisses": [l for l in dit if "Laissé sur place" in l]}))
+"""
+
+
+@pytest.mark.parametrize("noms, envois", [
+    (["Film.2020.mkv", "Film.2020.nfo"], ["Film.2020.mkv"]),
+    (["Film.2020.nfo"], []),
+    (["Film.2020.jpg"], []),
+    (["Film.2020.COPIE.mkv", "Film.2020.COPIE.nfo"], []),
+    (["Film.2020.REFUSEE.mkv", "Film.2020.REFUSEE.nfo"], ["Film.2020.REFUSEE.mkv"] * 3),
+    (["Film.2020/Film.2020.mkv", "Film.2020/Film.2020.nfo"], ["Film.2020"]),
+    (["Film.2020.fr.srt", "liste.txt", "affiche.PNG", "Film.2020.sfv", "sans_extension", "Sous-titres.zip"], []),
+    (["Livre.pdf", "Roman.EPUB", "Jeu.2020.PC-CODEX.rar", "Jeu.LIN-GOG.sh", "Mon.Jeu.PS5.zip"],
+     ["Jeu.2020.PC-CODEX.rar", "Jeu.LIN-GOG.sh", "Livre.pdf", "Mon.Jeu.PS5.zip", "Roman.EPUB"]),
+    (["Jeu.2020-CODEX.iso"], []),       # sans plateforme, il serait envoyé comme un film
+])
+def test_rien_de_ce_qui_accompagne_une_release_ne_part_seul(tmp_path, noms, envois):
+    racine, fini = tmp_path / "surveille", tmp_path / "fini"
+    fini.mkdir()
+    for nom in noms:
+        (racine / nom).parent.mkdir(parents=True, exist_ok=True)
+        (racine / nom).write_text(nom)
+    r = _python(tmp_path, _PASSAGES, str(racine), str(fini))
+    assert r["envois"] == envois
+
+    partis = {e for e in envois if "REFUSEE" not in e}
+    restent = {n for n in noms if n.split("/")[0] not in partis}
+    assert {p.relative_to(racine).as_posix() for p in racine.rglob("*") if p.is_file()} == restent
+    assert all((racine / n).read_text() == n for n in restent)
+    # Une ligne par fichier en trois passages, rien pour une vidéo
+    assert sorted(l.split("-> ")[1] for l in r["laisses"]) == sorted(
+        str(racine / n) for n in restent if not n.endswith(".mkv"))
 
 
 # ── Transmission ─────────────────────────────────────────────────────────────

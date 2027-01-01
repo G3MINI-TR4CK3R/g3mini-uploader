@@ -1,7 +1,9 @@
 """Service connectivity checks with 30-second TTL cache."""
+import contextlib
+import io
+import json
 import shutil
 import socket as _socket
-import subprocess
 import threading
 import time
 import urllib.error
@@ -11,9 +13,10 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from core.conf import (
-    UNIT3DBOT_JSON, VENV_BIN, completer_unit3dbot,
+    CHAMP_REFUSE, UNIT3DBOT_JSON, VENV_BIN, completer_unit3dbot,
     load_unit3dbot, load_web_config, masquer,
 )
+from core.nom import VERSION
 
 # 30-second result cache — protected by a lock to prevent double-fetch under concurrent requests
 _STATUS_CACHE: dict = {"ts": 0.0, "result": None, "tour": 0}
@@ -51,23 +54,48 @@ def _check_binary() -> dict:
         bin_path = shutil.which("unit3dup") or ""
     if not bin_path:
         return {"id": "unit3dup", "status": "error", "detail": "unit3dup introuvable", "ms": _ms(t0)}
-    try:
-        r   = subprocess.run([bin_path, "--version"], capture_output=True, text=True, timeout=5)
-        out = (r.stdout or r.stderr or "").strip().split("\n")[0][:80]
-        return {"id": "unit3dup", "status": "ok", "detail": out or bin_path, "ms": _ms(t0)}
-    except Exception:
-        return {"id": "unit3dup", "status": "ok", "detail": bin_path, "ms": _ms(t0)}
+    # Livré avec le dashboard : même version, rien à lancer pour la connaître
+    return {"id": "unit3dup", "status": "ok", "detail": f"v{VERSION}", "ms": _ms(t0)}
+
+
+def _essayer_fichier() -> None:
+    """Relit le fichier, comme chaque envoi (``charger_cli()`` garde la dernière lecture)."""
+    from common.settings import Load
+    Load.load_config()
 
 
 def _check_config() -> dict:
+    """Orange tant que rien n'est enregistré ; rouge si le fichier est là mais ne peut pas servir.
+
+    À appeler avant ``load_unit3dbot()``, qui met de côté un fichier abîmé. Ne crée jamais le fichier.
+    """
     t0 = time.time()
-    ok = UNIT3DBOT_JSON.exists()
-    return {
-        "id": "config",
-        "status": "ok" if ok else "error",
-        "detail": str(UNIT3DBOT_JSON),
-        "ms": _ms(t0),
-    }
+
+    def rendre(status, code="", **plus):
+        return {"id": "config", "status": status, "code": code, "detail": str(UNIT3DBOT_JSON),
+                "ms": _ms(t0), **plus}
+
+    try:
+        if not UNIT3DBOT_JSON.exists():
+            # Fichier abîmé déjà mis de côté par une autre page : les réglages sont perdus, pas « à faire »
+            abime = any(UNIT3DBOT_JSON.parent.glob(UNIT3DBOT_JSON.name + ".corrupt.*.bak"))
+            return rendre("error", "illisible") if abime else rendre("warn", "pas_regle")
+        if not isinstance(json.loads(UNIT3DBOT_JSON.read_text(encoding="utf-8")), dict):
+            return rendre("error", "illisible")
+    except (OSError, ValueError):
+        return rendre("error", "illisible")
+    console = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(console):
+            _essayer_fichier()
+    except SystemExit:   # un réglage que le moteur refuse : il en donne le nom, jamais la valeur
+        champ = CHAMP_REFUSE.search(console.getvalue())
+        return rendre("error", "invalide", champ=champ[1] if champ else "")
+    except OSError as exc:   # dossier impossible à créer, par exemple
+        return rendre("error", detail=masquer(exc)[:120])
+    except Exception:   # valeur d'un autre genre que prévu (un nombre, une liste)
+        return rendre("error", "invalide")
+    return rendre("ok")
 
 
 def _check_torrent(u3d: dict) -> dict:
@@ -215,14 +243,18 @@ def get_status_checks(*, force: bool = False) -> list[dict]:
         if not force and _STATUS_CACHE["result"] and _STATUS_CACHE.get("tour") == tour and (now - _STATUS_CACHE["ts"]) < _STATUS_TTL:
             return _STATUS_CACHE["result"]
 
-        u3d     = load_unit3dbot()
+        config = _check_config()
+        try:
+            u3d = load_unit3dbot()
+        except (OSError, ValueError):   # dit par la carte « Configuration »
+            u3d = {}
         web_cfg = load_web_config()
         tr_cfg  = u3d.get("TRACKER_CONFIG", {})
 
         fns = [
             lambda: _check_source(web_cfg),
             _check_binary,
-            _check_config,
+            lambda: config,
             lambda: _check_torrent(u3d),
             # Sans fichier, l'adresse du tracker est déjà remplie, comme sur la page Config
             lambda: _check_tracker(completer_unit3dbot(u3d)["TRACKER_CONFIG"]),

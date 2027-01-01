@@ -115,9 +115,6 @@ class TorrentManager:
 
         return all_results
 
-    custom_console.bot_log(f"Done.")
-    custom_console.rule()
-
     def reseed(self, trackers_name_list: list) -> None:
         """Remet en seed les vidéos dont le tracker a la release (voir ``remise.py``)."""
         for content in [*self.games, *self.doc]:

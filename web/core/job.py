@@ -16,7 +16,7 @@ from pathlib import Path
 from core import envoi, numeros, refus, remises, resultats, serie, verifications
 from core.conf import (
     VENV_BIN, add_to_history, add_to_queue_state, save_job_transcript,
-    remove_from_queue_state, masquer,
+    remove_from_queue_state, masquer, CHAMP_REFUSE,
 )
 from core.duplicate import vider_memoire
 from core.nom import NOM
@@ -31,8 +31,6 @@ _SORTIE_OK = 0
 _SORTIE_ECHEC = 1
 _SORTIE_EN_LIGNE_SANS_SEED = 3
 _SORTIE_RIEN_ENVOYE = 4
-# Réglage refusé par la CLI au démarrage (common/settings.py)
-_CHAMP_REFUSE = re.compile(r"(?:Please fix (?:the )?'|(?:Invalid URL|No PID) value for )(\w+)", re.IGNORECASE)
 
 # Résultats qui interdisent de relancer sans que l'utilisateur ait vérifié
 A_VERIFIER = frozenset({"incertain", "pas_en_seed"})
@@ -766,7 +764,7 @@ class Job:
         if self.outcome == "inconnu" and self._non_lance:
             self.outcome = "erreur"
         if self.outcome == "inconnu":
-            refuses = _CHAMP_REFUSE.findall("".join(self._console.display_lines()))
+            refuses = CHAMP_REFUSE.findall("".join(self._console.display_lines()))
             self.champ = refuses[-1] if refuses else ""
         self._envoi = survivant or resultats.a_envoye(journal)
         if survivant:

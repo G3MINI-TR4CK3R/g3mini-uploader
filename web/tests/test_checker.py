@@ -73,6 +73,12 @@ class TestCheckSource:
 class TestCheckConfig:
     """_check_config — checks that Unit3Dbot.json exists."""
 
+    @pytest.fixture(autouse=True)
+    def _sans_moteur(self, monkeypatch):
+        """Les états avec le vrai moteur sont dans test_status_config.py."""
+        from core import checker
+        monkeypatch.setattr(checker, "_essayer_fichier", lambda: None)
+
     def test_existing_config_returns_ok(self, tmp_path):
         from core import checker
         fake_cfg = tmp_path / "Unit3Dbot.json"
@@ -82,13 +88,13 @@ class TestCheckConfig:
         assert result["id"]     == "config"
         assert result["status"] == "ok"
 
-    def test_missing_config_returns_error(self, tmp_path):
+    def test_missing_config_returns_warn(self, tmp_path):
         from core import checker
         missing = tmp_path / "NoFile.json"
         with patch.object(checker, "UNIT3DBOT_JSON", missing):
             result = checker._check_config()
         assert result["id"]     == "config"
-        assert result["status"] == "error"
+        assert result["status"] == "warn"
 
     def test_contains_detail_with_path(self, tmp_path):
         from core import checker
@@ -115,6 +121,36 @@ class TestCheckTorrentNoConfig:
         result = _check_torrent({})
         # No host configured → warn
         assert result["status"] == "warn"
+
+
+class TestMoteur:
+    """La carte affichait la première ligne de la console du moteur (« Done. »)."""
+
+    def test_version_affichee_sans_rien_lancer(self, tmp_path, monkeypatch):
+        import subprocess
+        from core import checker
+        from core.nom import VERSION
+        moteur = tmp_path / "unit3dup"
+        moteur.write_text("")
+        moteur.chmod(0o755)
+        monkeypatch.setattr(checker, "VENV_BIN", moteur)
+        monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: pytest.fail("moteur lancé"))
+        etat = checker._check_binary()
+        assert (etat["status"], etat["detail"]) == ("ok", f"v{VERSION}")
+
+    def test_moteur_absent(self, tmp_path, monkeypatch):
+        from core import checker
+        monkeypatch.setattr(checker, "VENV_BIN", tmp_path / "absent")
+        monkeypatch.setattr(checker.shutil, "which", lambda nom: None)
+        assert checker._check_binary()["status"] == "error"
+
+    def test_rien_d_imprime_au_chargement_du_moteur(self):
+        """Une ligne au niveau de la classe s'affichait au début de chaque envoi."""
+        import ast
+        source = Path(__file__).resolve().parents[2] / "unit3dup/media_manager/TorrentManager.py"
+        for noeud in ast.walk(ast.parse(source.read_text(encoding="utf-8"))):
+            if isinstance(noeud, (ast.Module, ast.ClassDef)):
+                assert not [e for e in noeud.body if isinstance(e, ast.Expr) and isinstance(e.value, ast.Call)]
 
 
 class TestVersionQbittorrent:

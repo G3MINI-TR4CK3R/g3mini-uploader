@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 RACINE = Path(__file__).resolve().parents[2]
-FICHIERS = [RACINE / "start_web.py", *(f for d in ("common", "unit3dup", "view", "web")
+FICHIERS = [RACINE / "start_web.py", *(f for d in ("common", "moteur", "unit3dup", "view", "web")
                                        for f in sorted((RACINE / d).rglob("*.py")))]
 
 

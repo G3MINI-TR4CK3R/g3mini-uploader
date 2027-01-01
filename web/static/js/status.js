@@ -42,7 +42,7 @@ function renderCard(c) {
   const detail  = c.detail
     ? `<div class="text-muted small text-truncate mt-1" title="${esc(c.detail)}">${esc(c.detail)}</div>`
     : "";
-  const raison  = c.code ? `<div class="small mt-1">${esc(t(`status.tracker.${c.code}`))}</div>` : "";
+  const raison  = c.code ? `<div class="small mt-1">${esc(t(`status.${c.id}.${c.code}`))}</div>` : "";
   const client  = c.client
     ? `<span class="badge bg-body-secondary text-body-secondary border ms-1" style="font-size:.65rem">${esc(c.client)}</span>`
     : "";
@@ -61,7 +61,7 @@ function renderCard(c) {
           ${_msChip(c.ms)}
         </div>
         ${raison}${detail}
-        ${c.status === "ok" ? "" : `<div class="mt-1">${lienReglage(c.reglage ?? REGLAGE_DU_SERVICE[c.id])}</div>`}
+        ${c.status === "ok" ? "" : `<div class="mt-1">${c.champ ? lienChamp(c.champ) : lienReglage(c.reglage ?? REGLAGE_DU_SERVICE[c.id])}</div>`}
       </div>
     </div>
   </div>
